@@ -1,0 +1,12 @@
+[project]
+name = "grammar-checker"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12, <3.13"
+dependencies = [
+    "language-tool-python>=3.2.2",
+    "mediapipe>=0.10.32",
+    "torch>=2.10.0",
+    "transformers>=5.1.0",
+]
