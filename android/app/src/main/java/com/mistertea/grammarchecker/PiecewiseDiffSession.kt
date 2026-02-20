@@ -1,0 +1,170 @@
+package com.mistertea.grammarchecker
+
+data class DiffOp(val type: Char, val text: String)
+
+data class DiffPiece(
+    val originalStart: Int,
+    val originalEnd: Int,
+    val replacement: String,
+    val previewOps: List<DiffOp>,
+    val leftTrimmed: Boolean,
+    val rightTrimmed: Boolean
+)
+
+class PiecewiseDiffSession(
+    private val original: String,
+    suggestion: String,
+    private val contextMargin: Int = 3
+) {
+    val pieces: List<DiffPiece> = buildDiffPieces(original, suggestion, contextMargin)
+    var pieceIndex: Int = 0
+        private set
+    var workingText: String = original
+        private set
+
+    private var appliedDelta = 0
+
+    fun hasCurrentPiece(): Boolean = pieceIndex < pieces.size
+
+    fun currentPiece(): DiffPiece? = pieces.getOrNull(pieceIndex)
+
+    fun applyCurrentPiece(): String? {
+        val piece = currentPiece() ?: return null
+        val start = (piece.originalStart + appliedDelta).coerceIn(0, workingText.length)
+        val end = (piece.originalEnd + appliedDelta).coerceIn(start, workingText.length)
+        val updated = buildString {
+            append(workingText.substring(0, start))
+            append(piece.replacement)
+            append(workingText.substring(end))
+        }
+        workingText = updated
+        appliedDelta += piece.replacement.length - (piece.originalEnd - piece.originalStart)
+        pieceIndex += 1
+        return updated
+    }
+
+    fun skipCurrentPiece() {
+        if (!hasCurrentPiece()) return
+        pieceIndex += 1
+    }
+
+    companion object {
+        fun buildCompactOps(original: String, suggestion: String): List<DiffOp> {
+            val ops = mutableListOf<DiffOp>()
+            val m = original.length
+            val n = suggestion.length
+            val lcs = Array(m + 1) { IntArray(n + 1) }
+
+            for (i in m - 1 downTo 0) {
+                for (j in n - 1 downTo 0) {
+                    lcs[i][j] = if (original[i] == suggestion[j]) {
+                        lcs[i + 1][j + 1] + 1
+                    } else {
+                        maxOf(lcs[i + 1][j], lcs[i][j + 1])
+                    }
+                }
+            }
+
+            var i = 0
+            var j = 0
+            while (i < m && j < n) {
+                when {
+                    original[i] == suggestion[j] -> {
+                        ops.add(DiffOp('=', original[i].toString()))
+                        i += 1
+                        j += 1
+                    }
+                    lcs[i + 1][j] >= lcs[i][j + 1] -> {
+                        ops.add(DiffOp('-', original[i].toString()))
+                        i += 1
+                    }
+                    else -> {
+                        ops.add(DiffOp('+', suggestion[j].toString()))
+                        j += 1
+                    }
+                }
+            }
+            while (i < m) {
+                ops.add(DiffOp('-', original[i].toString()))
+                i += 1
+            }
+            while (j < n) {
+                ops.add(DiffOp('+', suggestion[j].toString()))
+                j += 1
+            }
+
+            val compactOps = mutableListOf<DiffOp>()
+            for (op in ops) {
+                val prev = compactOps.lastOrNull()
+                if (prev != null && prev.type == op.type) {
+                    compactOps[compactOps.lastIndex] = DiffOp(prev.type, prev.text + op.text)
+                } else {
+                    compactOps.add(op)
+                }
+            }
+            return compactOps
+        }
+
+        fun buildDiffPieces(original: String, suggestion: String, contextMargin: Int): List<DiffPiece> {
+            val compactOps = buildCompactOps(original, suggestion)
+            if (compactOps.none { it.type != '=' }) {
+                return emptyList()
+            }
+
+            val pieces = mutableListOf<DiffPiece>()
+            var originalCursor = 0
+            var index = 0
+            while (index < compactOps.size) {
+                val op = compactOps[index]
+                if (op.type == '=') {
+                    originalCursor += op.text.length
+                    index += 1
+                    continue
+                }
+
+                val editStartIndex = index
+                val editStartOriginal = originalCursor
+                val replacement = StringBuilder()
+                while (index < compactOps.size && compactOps[index].type != '=') {
+                    val editOp = compactOps[index]
+                    when (editOp.type) {
+                        '-' -> originalCursor += editOp.text.length
+                        '+' -> replacement.append(editOp.text)
+                    }
+                    index += 1
+                }
+                val editEndIndex = index - 1
+                val editEndOriginal = originalCursor
+
+                val leftEq = compactOps.getOrNull(editStartIndex - 1)?.takeIf { it.type == '=' }?.text.orEmpty()
+                val rightEq = compactOps.getOrNull(editEndIndex + 1)?.takeIf { it.type == '=' }?.text.orEmpty()
+                val leftContext = leftEq.takeLast(contextMargin)
+                val rightContext = rightEq.take(contextMargin)
+
+                val previewOps = mutableListOf<DiffOp>()
+                if (leftContext.isNotEmpty()) {
+                    previewOps.add(DiffOp('=', leftContext))
+                }
+                for (opIndex in editStartIndex..editEndIndex) {
+                    previewOps.add(compactOps[opIndex])
+                }
+                if (rightContext.isNotEmpty()) {
+                    previewOps.add(DiffOp('=', rightContext))
+                }
+
+                pieces.add(
+                    DiffPiece(
+                        originalStart = editStartOriginal,
+                        originalEnd = editEndOriginal,
+                        replacement = replacement.toString(),
+                        previewOps = previewOps,
+                        leftTrimmed = editStartIndex - 1 > 0 || leftEq.length > contextMargin,
+                        rightTrimmed = editEndIndex + 1 < compactOps.lastIndex || rightEq.length > contextMargin
+                    )
+                )
+            }
+
+            return pieces
+        }
+    }
+}

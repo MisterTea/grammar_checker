@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Grammar Checker</string>
+    <string name="grammar_overlay_service_label">Grammar Suggestions Overlay</string>
+    <string name="grammar_overlay_service_description">Shows a grammar button over text fields and suggests corrections.</string>
+</resources>
