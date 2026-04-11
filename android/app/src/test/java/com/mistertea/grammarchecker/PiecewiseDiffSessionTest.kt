@@ -69,4 +69,21 @@ class PiecewiseDiffSessionTest {
 
         assertEquals("I have a dog and she go home but we are late.", session.workingText)
     }
+
+    @Test
+    fun edits_larger_than_twenty_characters_are_skipped_from_pieces() {
+        val originalText = "A 1234567890123456789012345 B teh C"
+        val correctedText = "A Z B the C"
+        val session = PiecewiseDiffSession(originalText, correctedText, contextMargin = 3, maxEditChars = 20)
+
+        session.pieces.forEach { piece ->
+            val removedLength = piece.originalEnd - piece.originalStart
+            val editSize = removedLength + piece.replacement.length
+            assertTrue(editSize <= 20)
+        }
+        while (session.hasCurrentPiece()) {
+            session.applyCurrentPiece()
+        }
+        assertEquals("A 1234567890123456789012345 B the C", session.workingText)
+    }
 }

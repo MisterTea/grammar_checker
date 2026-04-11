@@ -20,6 +20,7 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 from pathlib import Path
 from typing import Iterable
 
@@ -45,6 +46,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--model", default="HuggingFaceTB/SmolLM3-3B")
     parser.add_argument("--output-dir", default="runs/smollm-lora")
     parser.add_argument("--split-dir", default="")
+    parser.add_argument(
+        "--existing-split-dir",
+        default="",
+        help="Use prebuilt train/val/test JSONL files from this directory instead of rebuilding splits.",
+    )
     parser.add_argument("--max-samples", type=int, default=0, help="0 means no limit.")
     parser.add_argument("--val-ratio", type=float, default=0.05)
     parser.add_argument("--test-ratio", type=float, default=0.05)
@@ -58,6 +64,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--learning-rate", type=float, default=2e-4)
     parser.add_argument("--warmup-ratio", type=float, default=0.03)
     parser.add_argument("--weight-decay", type=float, default=0.0)
+    parser.add_argument(
+        "--dtype",
+        choices=["auto", "float16", "float32", "bfloat16"],
+        default="auto",
+        help="Model dtype. On MPS, float32 is the safest option for stable training metrics.",
+    )
     parser.add_argument("--log-steps", type=int, default=20)
     parser.add_argument("--save-steps", type=int, default=200)
     parser.add_argument("--eval-steps", type=int, default=200)
@@ -88,8 +100,34 @@ def parse_args() -> argparse.Namespace:
         help="Comma-separated module names.",
     )
     parser.add_argument("--gradient-checkpointing", action="store_true")
+    parser.add_argument(
+        "--torch-compile",
+        action="store_true",
+        help="Compile the model with torch.compile after adapter wrapping.",
+    )
     parser.add_argument("--resume-from-checkpoint", default="")
     parser.add_argument("--num-workers", type=int, default=0)
+    parser.add_argument(
+        "--device",
+        choices=["auto", "mps", "cpu", "cuda"],
+        default="auto",
+        help="Execution device. Use mps to force Apple Metal.",
+    )
+    parser.add_argument(
+        "--mlflow-tracking-uri",
+        default="http://127.0.0.1:5000",
+        help="MLflow tracking URI.",
+    )
+    parser.add_argument(
+        "--mlflow-experiment",
+        default="grammar-checker",
+        help="MLflow experiment name.",
+    )
+    parser.add_argument(
+        "--mlflow-run-name",
+        default="",
+        help="Optional MLflow run name.",
+    )
     parser.add_argument(
         "--save-splits-only",
         action="store_true",
@@ -191,6 +229,19 @@ def is_qwen3(tokenizer_or_name) -> bool:
     return "Qwen3" in name
 
 
+def resolve_lora_target_modules(model, requested_modules: list[str]) -> list[str]:
+    requested = tuple(requested_modules)
+    resolved: list[str] = []
+    for name, module in model.named_modules():
+        if not name.startswith("model.language_model.layers."):
+            continue
+        if module.__class__.__name__ != "Linear":
+            continue
+        if name.endswith(requested):
+            resolved.append(name)
+    return resolved
+
+
 def build_prompt(tokenizer, source: str) -> str:
     # Keep this aligned with batch_checker/lt_eval.py prompt behavior.
     if is_qwen3(tokenizer):
@@ -205,12 +256,10 @@ def build_prompt(tokenizer, source: str) -> str:
         ]
     else:
         messages = [
-            {"role": "system", "content": [{"type": "text", "text": SYSTEM_PROMPT}]},
+            {"role": "system", "content": SYSTEM_PROMPT},
             {
                 "role": "user",
-                "content": [
-                    {"type": "text", "text": f"Original text:\n{source}{PROMPT_FOOTER}"}
-                ],
+                "content": f"Original text:\n{source}{PROMPT_FOOTER}",
             },
         ]
     if hasattr(tokenizer, "apply_chat_template"):
@@ -237,13 +286,27 @@ def main() -> int:
     if args.val_ratio < 0 or args.test_ratio < 0 or args.val_ratio + args.test_ratio >= 1:
         raise ValueError("Invalid split ratios. Need val_ratio >= 0, test_ratio >= 0, val_ratio+test_ratio < 1.")
 
-    dataset_paths = resolve_dataset_paths(args.dataset)
-    print(f"Using {len(dataset_paths)} dataset file(s).")
+    if args.existing_split_dir:
+        split_root = Path(args.existing_split_dir)
+        split_paths = {
+            "train": split_root / "train.jsonl",
+            "val": split_root / "val.jsonl",
+            "test": split_root / "test.jsonl",
+        }
+        missing = [str(path) for path in split_paths.values() if not path.exists()]
+        if missing:
+            raise FileNotFoundError(
+                f"Missing split files in existing split dir: {missing}"
+            )
+        print(f"Using existing splits from {split_root}")
+    else:
+        dataset_paths = resolve_dataset_paths(args.dataset)
+        print(f"Using {len(dataset_paths)} dataset file(s).")
 
-    split_paths = build_splits(args, dataset_paths)
-    if args.save_splits_only:
-        print("Exiting after split generation because --save-splits-only was set.")
-        return 0
+        split_paths = build_splits(args, dataset_paths)
+        if args.save_splits_only:
+            print("Exiting after split generation because --save-splits-only was set.")
+            return 0
 
     try:
         import torch
@@ -262,16 +325,42 @@ def main() -> int:
             "'uv pip install datasets peft accelerate transformers torch'"
         ) from exc
 
+    os.environ["MLFLOW_TRACKING_URI"] = args.mlflow_tracking_uri
+    os.environ["MLFLOW_EXPERIMENT_NAME"] = args.mlflow_experiment
+    if args.mlflow_run_name:
+        os.environ["MLFLOW_RUN_NAME"] = args.mlflow_run_name
+
     tokenizer = AutoTokenizer.from_pretrained(args.model)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
-    device = "cpu"
-    if torch.cuda.is_available():
+    if args.device == "cuda":
+        if not torch.cuda.is_available():
+            raise RuntimeError("Requested --device cuda but CUDA is not available.")
         device = "cuda"
-        model_dtype = torch.bfloat16
-    elif torch.backends.mps.is_available():
+    elif args.device == "mps":
+        if not torch.backends.mps.is_available():
+            raise RuntimeError("Requested --device mps but MPS is not available.")
         device = "mps"
+    elif args.device == "cpu":
+        device = "cpu"
+    else:
+        if torch.cuda.is_available():
+            device = "cuda"
+        elif torch.backends.mps.is_available():
+            device = "mps"
+        else:
+            device = "cpu"
+
+    if args.dtype == "float16":
+        model_dtype = torch.float16
+    elif args.dtype == "float32":
+        model_dtype = torch.float32
+    elif args.dtype == "bfloat16":
+        model_dtype = torch.bfloat16
+    elif device == "cuda":
+        model_dtype = torch.bfloat16
+    elif device == "mps":
         model_dtype = torch.float16
     else:
         model_dtype = torch.float32
@@ -292,7 +381,15 @@ def main() -> int:
             raise RuntimeError(
                 "LoRA mode requires peft. Install with: 'uv pip install peft'"
             ) from exc
-        target_modules = [item.strip() for item in args.lora_target_modules.split(",") if item.strip()]
+        requested_modules = [
+            item.strip() for item in args.lora_target_modules.split(",") if item.strip()
+        ]
+        target_modules = resolve_lora_target_modules(model, requested_modules)
+        if not target_modules:
+            raise RuntimeError(
+                f"No supported LoRA target modules found for requested names: {requested_modules}"
+            )
+        print(f"Resolved {len(target_modules)} LoRA target modules.")
         lora_cfg = LoraConfig(
             task_type=TaskType.CAUSAL_LM,
             r=args.lora_r,
@@ -309,11 +406,16 @@ def main() -> int:
         pct = 100.0 * trainable / max(total, 1)
         print(f"Full fine-tuning enabled: trainable={trainable:,} / total={total:,} ({pct:.2f}%)")
 
-    data_files = {
-        "train": str(split_paths["train"]),
-        "validation": str(split_paths["val"]),
-        "test": str(split_paths["test"]),
-    }
+    if args.torch_compile:
+        os.environ.setdefault("TORCHINDUCTOR_FX_GRAPH_CACHE", "1")
+        print("Compiling model with torch.compile()...")
+        model = torch.compile(model)
+
+    data_files = {"train": str(split_paths["train"])}
+    if split_paths["val"].stat().st_size > 0:
+        data_files["validation"] = str(split_paths["val"])
+    if split_paths["test"].stat().st_size > 0:
+        data_files["test"] = str(split_paths["test"])
     dataset = load_dataset("json", data_files=data_files)
 
     def tokenize_example(example):
@@ -346,7 +448,7 @@ def main() -> int:
         desc="Filtering empty target rows",
     )
 
-    has_eval = len(tokenized["validation"]) > 0
+    has_eval = "validation" in tokenized and len(tokenized["validation"]) > 0
     use_early_stopping = has_eval and args.early_stopping_patience > 0
     save_steps = args.save_steps
     if use_early_stopping and args.save_steps != args.eval_steps:
@@ -373,11 +475,14 @@ def main() -> int:
         load_best_model_at_end=use_early_stopping,
         metric_for_best_model="eval_loss" if use_early_stopping else None,
         greater_is_better=False if use_early_stopping else None,
-        report_to="none",
+        report_to=["mlflow"],
         remove_unused_columns=False,
         dataloader_num_workers=args.num_workers,
+        dataloader_pin_memory=(device == "cuda"),
         fp16=False,
         bf16=(device == "cuda"),
+        use_cpu=(device == "cpu"),
+        run_name=args.mlflow_run_name or Path(args.output_dir).name,
     )
 
     callbacks = []
@@ -420,7 +525,8 @@ def main() -> int:
     tokenizer.save_pretrained(out_path)
     print(f"Saved {label} to {out_path}")
 
-    metrics = trainer.evaluate(tokenized["test"]) if len(tokenized["test"]) else {}
+    has_test = "test" in tokenized and len(tokenized["test"]) > 0
+    metrics = trainer.evaluate(tokenized["test"]) if has_test else {}
     if metrics:
         metrics_path = Path(args.output_dir) / "test_metrics.json"
         metrics_path.write_text(json.dumps(metrics, indent=2), encoding="utf-8")

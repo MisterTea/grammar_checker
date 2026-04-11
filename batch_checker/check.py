@@ -186,16 +186,11 @@ def main() -> int:
                 messages = [
                     {
                         "role": "system",
-                        "content": [{"type": "text", "text": SYSTEM_PROMPT}],
+                        "content": SYSTEM_PROMPT,
                     },
                     {
                         "role": "user",
-                        "content": [
-                            {
-                                "type": "text",
-                                "text": f"Original text:\n{original}{PROMPT_FOOTER}",
-                            }
-                        ],
+                        "content": f"Original text:\n{original}{PROMPT_FOOTER}",
                     },
                 ]
                 if hasattr(tokenizer, "apply_chat_template"):

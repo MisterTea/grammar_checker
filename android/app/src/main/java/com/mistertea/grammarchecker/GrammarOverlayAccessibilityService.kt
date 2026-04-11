@@ -260,7 +260,7 @@ class GrammarOverlayAccessibilityService : AccessibilityService() {
                 }
                 if (!checkerInitialized) {
                     return@withContext Result.failure<String>(
-                        IllegalStateException("Failed to initialize MediaPipe model")
+                        IllegalStateException("Failed to initialize LiteRT-LM model")
                     )
                 }
                 checker.checkGrammar(originalText)

@@ -1,3 +1,7 @@
+*.task
+*.litertlm
+*.gguf
+
 .DS_Store
 *.afdesign~lock~
 datasets

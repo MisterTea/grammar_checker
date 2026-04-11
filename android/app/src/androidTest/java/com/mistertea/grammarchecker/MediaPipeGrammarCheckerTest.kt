@@ -34,7 +34,7 @@ class MediaPipeGrammarCheckerTest {
         val initMs = (System.nanoTime() - initStartNs) / 1_000_000.0
         Log.i(tag, "Init phase took ${"%.2f".format(initMs)} ms")
         assumeTrue(
-            "MediaPipe model missing; push gemma3-1b-it-int4.task to external storage.",
+            "LiteRT-LM model missing; add gemma-4-E2B-it.litertlm to app/src/main/assets.",
             initResult.isSuccess
         )
 

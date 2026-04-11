@@ -1,3 +1,5 @@
-MediaPipe LLM Inference
-- Place `Gemma3-1B-IT_multi-prefill-seq_q8_ekv1280.task` in:
-  app/src/main/assets/Gemma3-1B-IT_multi-prefill-seq_q8_ekv1280.task
+LiteRT-LM
+- Download `gemma-4-E2B-it.litertlm` from:
+  https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm
+- Place it in:
+  app/src/main/assets/gemma-4-E2B-it.litertlm

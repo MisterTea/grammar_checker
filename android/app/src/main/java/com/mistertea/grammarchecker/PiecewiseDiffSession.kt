@@ -14,9 +14,15 @@ data class DiffPiece(
 class PiecewiseDiffSession(
     private val original: String,
     suggestion: String,
-    private val contextMargin: Int = 3
+    private val contextMargin: Int = 3,
+    private val maxEditChars: Int = 20
 ) {
-    val pieces: List<DiffPiece> = buildDiffPieces(original, suggestion, contextMargin)
+    val pieces: List<DiffPiece> = buildDiffPieces(
+        original = original,
+        suggestion = suggestion,
+        contextMargin = contextMargin,
+        maxEditChars = maxEditChars
+    )
     var pieceIndex: Int = 0
         private set
     var workingText: String = original
@@ -105,7 +111,12 @@ class PiecewiseDiffSession(
             return compactOps
         }
 
-        fun buildDiffPieces(original: String, suggestion: String, contextMargin: Int): List<DiffPiece> {
+        fun buildDiffPieces(
+            original: String,
+            suggestion: String,
+            contextMargin: Int,
+            maxEditChars: Int = Int.MAX_VALUE
+        ): List<DiffPiece> {
             val compactOps = buildCompactOps(original, suggestion)
             if (compactOps.none { it.type != '=' }) {
                 return emptyList()
@@ -152,16 +163,21 @@ class PiecewiseDiffSession(
                     previewOps.add(DiffOp('=', rightContext))
                 }
 
-                pieces.add(
-                    DiffPiece(
-                        originalStart = editStartOriginal,
-                        originalEnd = editEndOriginal,
-                        replacement = replacement.toString(),
-                        previewOps = previewOps,
-                        leftTrimmed = editStartIndex - 1 > 0 || leftEq.length > contextMargin,
-                        rightTrimmed = editEndIndex + 1 < compactOps.lastIndex || rightEq.length > contextMargin
+                val replacementText = replacement.toString()
+                val removedLength = editEndOriginal - editStartOriginal
+                val editSize = removedLength + replacementText.length
+                if (editSize <= maxEditChars) {
+                    pieces.add(
+                        DiffPiece(
+                            originalStart = editStartOriginal,
+                            originalEnd = editEndOriginal,
+                            replacement = replacementText,
+                            previewOps = previewOps,
+                            leftTrimmed = editStartIndex - 1 > 0 || leftEq.length > contextMargin,
+                            rightTrimmed = editEndIndex + 1 < compactOps.lastIndex || rightEq.length > contextMargin
+                        )
                     )
-                )
+                }
             }
 
             return pieces

@@ -3,55 +3,61 @@ package com.mistertea.grammarchecker
 import android.content.Context
 import android.os.Build
 import android.util.Log
-import com.google.mediapipe.tasks.genai.llminference.LlmInference
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Content
+import com.google.ai.edge.litertlm.ConversationConfig
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.SamplerConfig
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 
 class MediaPipeGrammarChecker(private val context: Context) : GrammarCheckerEngine {
-    private var llm: LlmInference? = null
-    private var activeBackend: LlmInference.Backend? = null
+    private var engine: Engine? = null
+    private var activeBackend: Backend? = null
 
-    override val name: String = "MediaPipe LLM Inference"
+    override val name: String = "LiteRT-LM (Gemma 4 E2B)"
 
     override fun initIfNeeded(): Result<Unit> {
-        if (llm != null) {
+        if (engine != null) {
             return Result.success(Unit)
         }
         return try {
             val modelFile = prepareModelFile()
-            val preferGpu = MODEL_FILENAME.startsWith("Gemma3", ignoreCase = true)
-            val requestedBackend = if (preferGpu) LlmInference.Backend.GPU else LlmInference.Backend.CPU
-            val options = LlmInference.LlmInferenceOptions.builder()
-                .setModelPath(modelFile.absolutePath)
-                .setPreferredBackend(requestedBackend)
-                .build()
             Log.i(
                 TAG,
                 "Initializing model on ${Build.MANUFACTURER} ${Build.MODEL} " +
-                    "(SDK ${Build.VERSION.SDK_INT}), requested backend=$requestedBackend"
+                    "(SDK ${Build.VERSION.SDK_INT})"
             )
-            llm = try {
-                LlmInference.createFromOptions(context, options).also {
-                    activeBackend = requestedBackend
-                    Log.i(TAG, "LlmInference initialized with backend=$activeBackend")
-                }
-            } catch (gpuError: Exception) {
-                Log.w(
-                    TAG,
-                    "Failed to initialize backend=$requestedBackend; falling back to CPU",
-                    gpuError
-                )
-                val cpuOptions = LlmInference.LlmInferenceOptions.builder()
-                    .setModelPath(modelFile.absolutePath)
-                    .setPreferredBackend(LlmInference.Backend.CPU)
-                    .build()
-                LlmInference.createFromOptions(context, cpuOptions).also {
-                    activeBackend = LlmInference.Backend.CPU
-                    Log.i(TAG, "LlmInference initialized with backend=$activeBackend")
+            val failures = mutableListOf<String>()
+            for (candidateBackend in preferredBackends()) {
+                try {
+                    val config = EngineConfig(
+                        modelPath = modelFile.absolutePath,
+                        backend = candidateBackend,
+                        maxNumTokens = MAX_NUM_TOKENS,
+                        cacheDir = context.cacheDir.absolutePath
+                    )
+                    engine = Engine(config).also { createdEngine ->
+                        createdEngine.initialize()
+                        activeBackend = candidateBackend
+                        Log.i(TAG, "LiteRT-LM initialized with backend=$activeBackend")
+                    }
+                    return Result.success(Unit)
+                } catch (backendError: Exception) {
+                    engine?.close()
+                    engine = null
+                    failures += "${candidateBackend.name}: ${backendError.message}"
+                    Log.w(TAG, "Failed to initialize backend=${candidateBackend.name}", backendError)
                 }
             }
-            Result.success(Unit)
+            Result.failure(
+                IllegalStateException(
+                    "Failed to initialize $MODEL_FILENAME. ${failures.joinToString(separator = " | ")}"
+                )
+            )
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -61,11 +67,12 @@ class MediaPipeGrammarChecker(private val context: Context) : GrammarCheckerEngi
         if (text.isBlank()) {
             return Result.success(text)
         }
-        val engine = llm ?: return Result.failure(IllegalStateException("Model not initialized"))
+        val activeEngine = engine ?: return Result.failure(IllegalStateException("Model not initialized"))
         return try {
-            val prompt = buildPrompt(text)
             Log.i(TAG, "Running inference with backend=$activeBackend")
-            val response = engine.generateResponse(prompt).replace('’', '\'').trim()
+            val response = activeEngine.createConversation(conversationConfig()).use { conversation ->
+                extractText(conversation.sendMessage(buildPrompt(text)))
+            }.replace('’', '\'').trim()
             val normalizedResponse = if (!text.trimEnd().endsWith(".") && response.endsWith(".")) {
                 response.dropLast(1)
             } else {
@@ -78,8 +85,8 @@ class MediaPipeGrammarChecker(private val context: Context) : GrammarCheckerEngi
     }
 
     override fun close() {
-        llm?.close()
-        llm = null
+        engine?.close()
+        engine = null
         activeBackend = null
     }
 
@@ -95,6 +102,30 @@ class MediaPipeGrammarChecker(private val context: Context) : GrammarCheckerEngi
         return modelFile
     }
 
+    private fun preferredBackends(): List<Backend> {
+        return listOf(
+            Backend.GPU(),
+            Backend.CPU(DEFAULT_CPU_THREADS)
+        )
+    }
+
+    private fun conversationConfig(): ConversationConfig {
+        return ConversationConfig(
+            samplerConfig = SamplerConfig(
+                topK = 20,
+                topP = 0.9,
+                temperature = 0.2,
+                seed = 7
+            )
+        )
+    }
+
+    private fun extractText(message: Message): String {
+        return message.contents.contents
+            .mapNotNull { content -> (content as? Content.Text)?.text }
+            .joinToString(separator = "")
+    }
+
     private fun copyAssetToFile(assetName: String, target: File) {
         try {
             context.assets.open(assetName).use { input ->
@@ -104,8 +135,8 @@ class MediaPipeGrammarChecker(private val context: Context) : GrammarCheckerEngi
             }
         } catch (e: IOException) {
             throw IOException(
-                "Missing MediaPipe model asset $MODEL_FILENAME. " +
-                    "Place the .task file in app/src/main/assets.",
+                "Missing LiteRT-LM model asset $MODEL_FILENAME. " +
+                    "Place the .litertlm file in app/src/main/assets.",
                 e
             )
         }
@@ -113,6 +144,8 @@ class MediaPipeGrammarChecker(private val context: Context) : GrammarCheckerEngi
 
     companion object {
         private const val TAG = "MediaPipeGrammarChecker"
-        private const val MODEL_FILENAME = "Gemma3-1B-IT_multi-prefill-seq_q8_ekv1280.task"
+        private const val MODEL_FILENAME = "gemma-4-E2B-it.litertlm"
+        private const val DEFAULT_CPU_THREADS = 4
+        private const val MAX_NUM_TOKENS = 2048
     }
 }
