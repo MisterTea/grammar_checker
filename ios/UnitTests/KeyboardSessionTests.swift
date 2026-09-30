@@ -105,6 +105,18 @@ final class KeyboardSessionTests: XCTestCase {
         XCTAssertEqual(session.display.status, "No changes")
     }
 
+    func testApplyWaitsForTheProxyToShowTheInsertedText() async {
+        session.checkTapped()
+        await settle()
+        document.emptyReadsAfterInsert = 5
+        session.applyTapped()
+        await session.applyTask?.value
+        await settle()
+        XCTAssertEqual(document.text, "She goes to the store because it rained.")
+        XCTAssertEqual(checker.checked.last, "She goes to the store because it rained.")
+        XCTAssertEqual(session.display.status, "No changes", "An empty-looking field right after the insert isn't a cleared field")
+    }
+
     func testRecheckAfterApplyOffersAFixThePreviousCheckMissed() async {
         document.replaceAll("I recieve teh mail.")
         checker.corrections = { text in

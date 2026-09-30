@@ -14,8 +14,9 @@ class OverlayFixtureActivity : Activity() {
         setTurnScreenOn(true)
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            // Below the overlay bubble, which sits near the top.
-            setPadding(32, 700, 32, 32)
+            // Below the overlay bubble, which sits near the top, but still on
+            // screen on small displays.
+            setPadding(32, (resources.displayMetrics.heightPixels * 0.3).toInt(), 32, 32)
         }
         for (hint in listOf(FIRST_HINT, SECOND_HINT)) {
             layout.addView(EditText(this).apply { this.hint = hint })

@@ -97,12 +97,14 @@ final class FakeDocument: TextDocument {
     private var characters: [Character] { Array(text) }
 
     var documentContextBeforeInput: String? {
+        if consumeStaleRead() { return nil }
         let before = characters[..<cursor]
         let visible = window.map { before.suffix($0) } ?? before[...]
         return visible.isEmpty ? nil : String(visible)
     }
 
     var documentContextAfterInput: String? {
+        if staleReads > 0 { return nil }
         let after = characters[cursor...]
         let visible = window.map { after.prefix($0) } ?? after[...]
         return visible.isEmpty ? nil : String(visible)
@@ -126,6 +128,18 @@ final class FakeDocument: TextDocument {
         chars.insert(contentsOf: inserted, at: cursor)
         text = String(chars)
         cursor += inserted.count
+        staleReads = emptyReadsAfterInsert
+    }
+
+    /// Reads of the context after `insertText` that still see an empty
+    /// field, as the real proxy does until the host app catches up.
+    var emptyReadsAfterInsert = 0
+    private var staleReads = 0
+
+    private func consumeStaleRead() -> Bool {
+        guard staleReads > 0 else { return false }
+        staleReads -= 1
+        return true
     }
 
     func replaceAll(_ newText: String) {

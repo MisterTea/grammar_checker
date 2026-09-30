@@ -207,6 +207,12 @@ final class KeyboardSession {
             try? await Task.sleep(for: timing.clearRoundDelay)
         }
         document.insertText(suggestion)
+        // The context can read as empty until the host app catches up.
+        var waits = 0
+        while currentFieldText() == nil, waits < 30 {
+            waits += 1
+            try? await Task.sleep(for: timing.clearRoundDelay)
+        }
     }
 
     func currentFieldText() -> String? {
