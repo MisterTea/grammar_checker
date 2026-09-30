@@ -94,7 +94,8 @@ final class AccessibilityCoordinatorTests: XCTestCase {
         unsupported.isSupportedEditable = false
         let oversized = FakeField("She go home.")
         oversized.characterCountOverride = SuggestionEngine.maxTextLength + 1
-        let cases: [TextFieldElement?] = [unsupported, FakeField("   \n "), FakeField(nil), oversized, nil]
+        let emptyWebEditor = FakeField("\u{FEFF}\n")
+        let cases: [TextFieldElement?] = [unsupported, FakeField("   \n "), emptyWebEditor, FakeField(nil), oversized, nil]
         coordinator.start()
         for candidate in cases {
             environment.fields[42] = candidate
@@ -169,6 +170,48 @@ final class AccessibilityCoordinatorTests: XCTestCase {
         overlay.accept("teh")
         XCTAssertEqual(field.text, "She go to teh store.")
         XCTAssertTrue(coordinator.recentDiagnostics.contains("accept failed: the focused field rejected the replacement"))
+    }
+
+    func testAcceptTypesIntoWebEditorsWithoutAccessibilityWrites() async {
+        await startReady()
+        field.isWebContent = true
+        overlay.accept("teh")
+        XCTAssertEqual(field.typed.map(\.0), [NSRange(location: 10, length: 3)])
+        XCTAssertEqual(field.typed.map(\.1), ["the"])
+        XCTAssertEqual(field.replaceSelectionCalls, 0)
+        XCTAssertEqual(field.setTextCalls, 0)
+        XCTAssertTrue(coordinator.recentDiagnostics.contains("accepted suggestion via typed input"))
+        XCTAssertEqual(overlay.sources, ["She go"], "The accepted suggestion leaves before the keystrokes land")
+
+        field.deliverTyping()
+        environment.send(.valueChanged)
+        try? await Task.sleep(for: .milliseconds(80))
+        await settle()
+        XCTAssertEqual(checkedTexts.last, "She go to the store.")
+        XCTAssertEqual(overlay.sources, ["She go"])
+    }
+
+    func testWebEditorThatRefusesTypingIsNotOverwritten() async {
+        await startReady()
+        field.isWebContent = true
+        field.acceptsTyping = false
+        overlay.accept("teh")
+        XCTAssertEqual(field.text, "She go to teh store.")
+        XCTAssertEqual(field.setTextCalls, 0)
+        XCTAssertEqual(coordinator.lastDiagnostic, "accept failed: the focused field rejected the replacement")
+    }
+
+    func testImplausibleRangeBoundsAreRejected() {
+        let field = CGRect(x: 761, y: 939, width: 554, height: 56)
+        XCTAssertTrue(AXTextField.isPlausible(CGRect(x: 828, y: 956, width: 22, height: 22), forFieldAt: field))
+        XCTAssertTrue(AXTextField.isPlausible(CGRect(x: 828, y: 956, width: 22, height: 22), forFieldAt: nil))
+        XCTAssertFalse(AXTextField.isPlausible(CGRect(x: 0, y: 1117, width: 0, height: 0), forFieldAt: field),
+                       "Chromium's empty answer")
+        XCTAssertFalse(AXTextField.isPlausible(CGRect(x: 314, y: 33, width: 1414, height: 971), forFieldAt: field),
+                       "The whole web view")
+        XCTAssertFalse(AXTextField.isPlausible(CGRect(x: 100, y: 100, width: 20, height: 16), forFieldAt: field),
+                       "Outside the field")
+        XCTAssertFalse(AXTextField.isPlausible(.infinite, forFieldAt: field))
     }
 
     func testAcceptIsSkippedWhenTheFieldNoLongerMatches() async {

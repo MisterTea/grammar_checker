@@ -139,6 +139,7 @@ final class FakeField: TextFieldElement {
     }
 
     func replaceSelection(_ range: NSRange, with replacement: String) -> Bool {
+        replaceSelectionCalls += 1
         guard acceptsSelectionReplace else { return false }
         if !selectionLies, let current = storedText {
             storedText = (current as NSString).replacingCharacters(in: range, with: replacement)
@@ -155,6 +156,25 @@ final class FakeField: TextFieldElement {
 
     func setCaret(_ location: Int) {
         caretLocation = location
+    }
+
+    var isWebContent = false
+    var acceptsTyping = true
+    private(set) var typed: [(NSRange, String)] = []
+    private(set) var replaceSelectionCalls = 0
+
+    func typeReplacement(_ range: NSRange, with replacement: String) -> Bool {
+        guard acceptsTyping else { return false }
+        typed.append((range, replacement))
+        return true
+    }
+
+    /// Delivers the keystrokes from `typeReplacement`, as the app would later.
+    func deliverTyping() {
+        for (range, replacement) in typed.reversed() {
+            storedText = (storedText.map { $0 as NSString })?.replacingCharacters(in: range, with: replacement)
+        }
+        typed.removeAll()
     }
 }
 

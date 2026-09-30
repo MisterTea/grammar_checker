@@ -183,7 +183,9 @@ final class AccessibilityCoordinator {
               element.isSupportedEditable,
               (element.characterCount ?? 0) <= SuggestionEngine.maxTextLength,
               let text = element.text,
-              text.contains(where: { !$0.isWhitespace })
+              text.unicodeScalars.contains(where: {
+                  !$0.properties.isWhitespace && $0.properties.generalCategory != .format
+              })
         else {
             diagnose("frontmost app has no supported focused editable field")
             checkTask?.cancel()
@@ -301,6 +303,18 @@ final class AccessibilityCoordinator {
         var updated = current
         updated.replaceSubrange(range, with: suggestion.replacement)
 
+        if element.isWebContent {
+            if element.typeReplacement(suggestion.range, with: suggestion.replacement) {
+                diagnose("accepted suggestion via typed input")
+                displayed?.shown.removeAll { $0.id == suggestion.id }
+                rerenderLast()
+                lastCheckedFingerprint = nil
+                pendingFingerprint = nil
+            } else {
+                diagnose("accept failed: the focused field rejected the replacement")
+            }
+            return
+        }
         if element.replaceSelection(suggestion.range, with: suggestion.replacement),
            element.text == updated {
             diagnose("accepted suggestion via selected text")
