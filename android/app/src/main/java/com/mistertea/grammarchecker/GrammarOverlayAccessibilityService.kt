@@ -20,25 +20,44 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+
+/** Reads and writes the focused field through its accessibility node. */
+private class NodeField(val node: AccessibilityNodeInfo) : EditableField {
+    override fun currentText(): String? {
+        if (!node.refresh() || !node.isEditable || !node.isVisibleToUser || !node.isFocused) return null
+        // An empty field reports its hint as its text.
+        if (node.isShowingHintText) return ""
+        return node.text?.toString()
+    }
+
+    override val selectionStart: Int get() = node.textSelectionStart
+
+    override fun replaceText(text: String) {
+        if (!node.refresh() || !node.isEditable) return
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        }
+        node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
+}
 
 class GrammarOverlayAccessibilityService : AccessibilityService() {
     companion object {
         private const val OVERLAY_BACKGROUND_COLOR = 0xEEFFFFFF.toInt()
         private const val OVERLAY_CORNER_RADIUS_DP = 16f
-        private const val IDLE_DEBOUNCE_MS = 2_000L
-        private const val DIFF_CONTEXT_MARGIN = 6
+
+        /** The connected service, so tests can wait for it. */
+        @Volatile
+        var connected: GrammarOverlayAccessibilityService? = null
+            private set
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private lateinit var windowManager: WindowManager
-    private lateinit var checker: MediaPipeGrammarChecker
+    private lateinit var session: OverlaySession
 
     private var bubbleContainer: LinearLayout? = null
     private var grammarButton: Button? = null
@@ -47,13 +66,7 @@ class GrammarOverlayAccessibilityService : AccessibilityService() {
     private var dismissButton: Button? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
 
-    private var focusedEditableNode: AccessibilityNodeInfo? = null
-    private var checkerInitialized = false
-    private var isWorking = false
-    private var currentOriginalText: String? = null
-    private var pendingSuggestionJob: Job? = null
-    private var lastCheckedInput: String? = null
-    private var diffSession: PiecewiseDiffSession? = null
+    private var focusedField: NodeField? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -63,15 +76,27 @@ class GrammarOverlayAccessibilityService : AccessibilityService() {
         }
 
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        checker = MediaPipeGrammarChecker(applicationContext)
+        session = OverlaySession(
+            scope = serviceScope,
+            checker = GrammarCheckerEngines.create(applicationContext),
+            render = ::render
+        )
         ensureBubbleView()
+        connected = this
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val eventType = event?.eventType ?: return
+        // Text views skip TYPE_VIEW_TEXT_CHANGED for some writes, such as
+        // ACTION_SET_TEXT, but report them as a content change.
+        if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
+            ((event.contentChangeTypes and AccessibilityEvent.CONTENT_CHANGE_TYPE_TEXT) == 0 ||
+                event.source?.let { it.isEditable && it.isFocused } != true)
+        ) return
         when (eventType) {
             AccessibilityEvent.TYPE_VIEW_FOCUSED,
             AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED,
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
             AccessibilityEvent.TYPE_WINDOWS_CHANGED -> {
                 val candidate = event.source ?: findFocusedEditable(rootInActiveWindow)
@@ -80,7 +105,8 @@ class GrammarOverlayAccessibilityService : AccessibilityService() {
         }
         when (eventType) {
             AccessibilityEvent.TYPE_VIEW_FOCUSED,
-            AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> scheduleAutoSuggestion()
+            AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED,
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> session.textChanged()
         }
     }
 
@@ -89,11 +115,11 @@ class GrammarOverlayAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         super.onDestroy()
-        pendingSuggestionJob?.cancel()
+        if (connected === this) connected = null
+        if (::session.isInitialized) session.close()
         removeBubble()
-        focusedEditableNode?.recycle()
-        focusedEditableNode = null
-        checker.close()
+        focusedField?.node?.recycle()
+        focusedField = null
         serviceScope.cancel()
     }
 
@@ -113,14 +139,14 @@ class GrammarOverlayAccessibilityService : AccessibilityService() {
         val acceptButton = Button(this).apply {
             visibility = View.GONE
             text = "✓"
-            setOnClickListener {
-                applyCurrentPiece()
-            }
+            contentDescription = "Apply suggestion"
+            setOnClickListener { session.applyTapped() }
         }
         val cancelButton = Button(this).apply {
             visibility = View.GONE
             text = "✕"
-            setOnClickListener { skipCurrentPiece() }
+            contentDescription = "Skip suggestion"
+            setOnClickListener { session.skipTapped() }
         }
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -157,7 +183,7 @@ class GrammarOverlayAccessibilityService : AccessibilityService() {
         applyButton = acceptButton
         dismissButton = cancelButton
         bubbleParams = params
-        showCollapsedState()
+        render(session.state)
     }
 
     private fun updateFocusedNode(node: AccessibilityNodeInfo?) {
@@ -165,31 +191,19 @@ class GrammarOverlayAccessibilityService : AccessibilityService() {
             node?.isEditable == true -> AccessibilityNodeInfo.obtain(node)
             else -> findFocusedEditable(rootInActiveWindow)
         }
-
-        if (newNode == null) {
-            pendingSuggestionJob?.cancel()
-            isWorking = false
-            focusedEditableNode?.recycle()
-            focusedEditableNode = null
-            lastCheckedInput = null
-            showCollapsedState()
-            bubbleContainer?.visibility = View.GONE
-            return
-        }
-        if (!newNode.isVisibleToUser) {
-            newNode.recycle()
-            pendingSuggestionJob?.cancel()
-            isWorking = false
-            focusedEditableNode?.recycle()
-            focusedEditableNode = null
-            lastCheckedInput = null
-            showCollapsedState()
-            bubbleContainer?.visibility = View.GONE
+        val previous = focusedField
+        if (newNode == null || !newNode.isVisibleToUser) {
+            newNode?.recycle()
+            previous?.node?.recycle()
+            focusedField = null
+            session.focusChanged(null, isNewField = true)
             return
         }
 
-        focusedEditableNode?.recycle()
-        focusedEditableNode = newNode
+        val field = NodeField(newNode)
+        session.focusChanged(field, isNewField = newNode != previous?.node)
+        previous?.node?.recycle()
+        focusedField = field
 
         val params = bubbleParams ?: return
         val bubble = bubbleContainer ?: return
@@ -198,229 +212,22 @@ class GrammarOverlayAccessibilityService : AccessibilityService() {
         windowManager.updateViewLayout(bubble, params)
     }
 
-    private fun scheduleAutoSuggestion() {
-        if (isWorking) return
-        val node = focusedEditableNode
-        if (!hasFocusedEditableText(node)) {
-            pendingSuggestionJob?.cancel()
-            showCollapsedState()
-            return
-        }
-        if (shouldSuppressCheck(node)) {
-            pendingSuggestionJob?.cancel()
-            showCollapsedState()
-            return
-        }
-        val latestText = node?.text?.toString()?.trim().orEmpty()
-        if (latestText.isBlank()) {
-            pendingSuggestionJob?.cancel()
-            showCollapsedState()
-            return
-        }
-
-        val session = diffSession
-        if (session != null && session.hasCurrentPiece() && latestText != session.workingText) {
-            showCollapsedState()
-        }
-
-        if (latestText == lastCheckedInput && (session == null || !session.hasCurrentPiece())) {
-            return
-        }
-
-        showWorkingState(formatWorkingStatus("Waiting...", node))
-        pendingSuggestionJob?.cancel()
-        pendingSuggestionJob = serviceScope.launch {
-            delay(IDLE_DEBOUNCE_MS)
-            val currentNode = focusedEditableNode
-            if (!hasFocusedEditableText(currentNode)) {
-                showCollapsedState()
-                return@launch
-            }
-            if (shouldSuppressCheck(currentNode)) {
-                showCollapsedState()
-                return@launch
-            }
-            val originalText = currentNode?.text?.toString()?.trim().orEmpty()
-            if (originalText.isBlank()) {
-                showCollapsedState()
-                return@launch
-            }
-            if (originalText == lastCheckedInput) {
-                showCollapsedState()
-                return@launch
-            }
-
-            isWorking = true
-            currentOriginalText = originalText
-            showWorkingState(formatWorkingStatus("Checking...", currentNode))
-
-            val result = withContext(Dispatchers.IO) {
-                if (!checkerInitialized) {
-                    checkerInitialized = checker.initIfNeeded().isSuccess
-                }
-                if (!checkerInitialized) {
-                    return@withContext Result.failure<String>(
-                        IllegalStateException("Failed to initialize LiteRT-LM model")
-                    )
-                }
-                checker.checkGrammar(originalText)
-            }
-
-            isWorking = false
-            lastCheckedInput = originalText
-            grammarButton?.isEnabled = false
-            if (!hasFocusedEditableText(focusedEditableNode)) {
-                showCollapsedState()
-                return@launch
-            }
-
-            if (result.isSuccess) {
-                val suggestion = result.getOrDefault("").trim()
-                if (suggestion.isNotBlank() && suggestion != originalText) {
-                    showInlineSuggestion(originalText, suggestion, canApply = true)
-                } else {
-                    grammarButton?.text = "No changes"
-                    showCollapsedState()
-                }
-            } else {
-                showInlineSuggestion(
-                    originalText,
-                    "Error: ${result.exceptionOrNull()?.message ?: "Unknown error"}",
-                    canApply = false
-                )
-            }
-        }
-    }
-
-    private fun showInlineSuggestion(original: String, suggestion: String, canApply: Boolean) {
-        currentOriginalText = original
-        if (!canApply) {
-            diffSession = null
-            bubbleContainer?.visibility = View.VISIBLE
-            grammarButton?.visibility = View.GONE
-            suggestionTextView?.text = suggestion
-            suggestionTextView?.visibility = View.VISIBLE
-            applyButton?.visibility = View.GONE
-            dismissButton?.visibility = View.VISIBLE
-            return
-        }
-
-        diffSession = PiecewiseDiffSession(
-            original = original,
-            suggestion = suggestion,
-            contextMargin = DIFF_CONTEXT_MARGIN
-        )
-
-        if (diffSession?.hasCurrentPiece() != true) {
-            showCollapsedState()
-            return
-        }
-        showCurrentPiece()
-    }
-
-    private fun showCollapsedState() {
-        currentOriginalText = null
-        diffSession = null
-        bubbleContainer?.visibility = View.GONE
-        grammarButton?.visibility = View.GONE
-        grammarButton?.text = "Idle..."
+    private fun render(state: OverlayState) {
+        val container = bubbleContainer ?: return
+        container.visibility = if (state == OverlayState.Hidden) View.GONE else View.VISIBLE
+        grammarButton?.visibility = if (state is OverlayState.Working) View.VISIBLE else View.GONE
         grammarButton?.isEnabled = false
-        suggestionTextView?.visibility = View.GONE
-        applyButton?.visibility = View.GONE
-        dismissButton?.visibility = View.GONE
-    }
-
-    private fun showWorkingState(status: String) {
-        if (!hasFocusedEditableText(focusedEditableNode)) {
-            showCollapsedState()
-            return
+        grammarButton?.text = (state as? OverlayState.Working)?.status ?: "Idle..."
+        suggestionTextView?.visibility =
+            if (state is OverlayState.Offer || state is OverlayState.Error) View.VISIBLE else View.GONE
+        suggestionTextView?.text = when (state) {
+            is OverlayState.Offer -> renderPiece(state.piece)
+            is OverlayState.Error -> state.message
+            else -> ""
         }
-        diffSession = null
-        bubbleContainer?.visibility = View.VISIBLE
-        grammarButton?.visibility = View.VISIBLE
-        grammarButton?.text = status
-        grammarButton?.isEnabled = false
-        suggestionTextView?.visibility = View.GONE
-        applyButton?.visibility = View.GONE
-        dismissButton?.visibility = View.GONE
-    }
-
-    private fun formatWorkingStatus(status: String, node: AccessibilityNodeInfo?): String {
-        val rawText = node?.text?.toString() ?: "<null>"
-        return "$status _${rawText}_"
-    }
-
-    private fun hasFocusedEditableText(node: AccessibilityNodeInfo?): Boolean {
-        val target = node ?: return false
-        if (!target.refresh() || !target.isEditable || !target.isVisibleToUser || !target.isFocused) {
-            return false
-        }
-        return !target.text?.toString()?.trim().isNullOrBlank()
-    }
-
-    private fun shouldSuppressCheck(node: AccessibilityNodeInfo?): Boolean {
-        val target = node ?: return true
-        val cursorAtBeginning = target.textSelectionStart == 0
-        return cursorAtBeginning
-    }
-
-    private fun applySuggestion(suggestion: String) {
-        val target = focusedEditableNode?.takeIf { it.refresh() && it.isEditable }
-            ?: findFocusedEditable(rootInActiveWindow)
-            ?: return
-
-        val args = Bundle().apply {
-            putCharSequence(
-                AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
-                suggestion
-            )
-        }
-        target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-        lastCheckedInput = suggestion
-    }
-
-    private fun showCurrentPiece() {
-        val piece = diffSession?.currentPiece()
-        if (piece == null) {
-            showCollapsedState()
-            return
-        }
-        bubbleContainer?.visibility = View.VISIBLE
-        grammarButton?.visibility = View.GONE
-        suggestionTextView?.text = renderPiece(piece)
-        suggestionTextView?.visibility = View.VISIBLE
-        applyButton?.visibility = View.VISIBLE
-        dismissButton?.visibility = View.VISIBLE
-    }
-
-    private fun applyCurrentPiece() {
-        val session = diffSession ?: run {
-            showCollapsedState()
-            return
-        }
-        val updated = session.applyCurrentPiece() ?: run {
-            showCollapsedState()
-            return
-        }
-        applySuggestion(updated)
-        if (!session.hasCurrentPiece()) {
-            showCollapsedState()
-        } else {
-            showCurrentPiece()
-        }
-    }
-
-    private fun skipCurrentPiece() {
-        val session = diffSession ?: run {
-            showCollapsedState()
-            return
-        }
-        session.skipCurrentPiece()
-        if (!session.hasCurrentPiece()) {
-            showCollapsedState()
-        } else {
-            showCurrentPiece()
-        }
+        applyButton?.visibility = if (state is OverlayState.Offer) View.VISIBLE else View.GONE
+        dismissButton?.visibility =
+            if (state is OverlayState.Offer || state is OverlayState.Error) View.VISIBLE else View.GONE
     }
 
     private fun renderPiece(piece: DiffPiece): CharSequence {

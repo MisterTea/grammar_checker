@@ -1,0 +1,746 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0B1351A436ECDDF0C2C95AF5 /* CheckerModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E048D0B3A0291D7B148A67E0 /* CheckerModelTests.swift */; };
+		15EF15328748817917AA4CF4 /* GrammarPromptTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 383EC997A5FC42D6671338E9 /* GrammarPromptTests.swift */; };
+		1A4C5ABFD85B202932AB6FCF /* GemmaGrammarChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B17E013DE4A2C27B87F2717F /* GemmaGrammarChecker.swift */; };
+		2C58F243F875F57CC427F893 /* llama.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D8CC643356218EC79B983588 /* llama.xcframework */; };
+		31FB9D6615CEA32D6B585937 /* KeyboardSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C97AFBAE7FE257E32254789 /* KeyboardSession.swift */; };
+		36E668F1DAA63231F570128E /* KeyboardPanelViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14173D643526D4BEB68A32C3 /* KeyboardPanelViewTests.swift */; };
+		3F588152389B31339A5F9598 /* KeyboardPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96D2166DAB7F8413A81E456B /* KeyboardPanelView.swift */; };
+		4CD48CABDFCB6E0AA1FB82F4 /* GrammarChecking.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0949BB343EB963F0B98594 /* GrammarChecking.swift */; };
+		5BAFD45846C0F2F3CEA0C78A /* GrammarCheckerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA192993E117A2C7810FB754 /* GrammarCheckerUITests.swift */; };
+		7C152E0CE220FF56AF8910F2 /* GrammarChecking.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0949BB343EB963F0B98594 /* GrammarChecking.swift */; };
+		7C20B61D9803AF7B07F99F72 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0296DA3C19651A3DDB889F0 /* ContentView.swift */; };
+		831FC0CEB6ACC9EEE7C443A5 /* GemmaGrammarCheckerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F24F096A5F6B74476FEBE95F /* GemmaGrammarCheckerTests.swift */; };
+		915D0C258A6C49D26B4BFF8D /* KeyboardSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C97AFBAE7FE257E32254789 /* KeyboardSession.swift */; };
+		918E563413ABD6788CC0B22E /* KeyboardPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96D2166DAB7F8413A81E456B /* KeyboardPanelView.swift */; };
+		9261689D65512F91B07F8F44 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42257AA700B0A0705565B1CD /* KeyboardViewController.swift */; };
+		AB191806E13D90E1F096A559 /* KeyboardSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9772D5CEDECC90874C26F02 /* KeyboardSessionTests.swift */; };
+		B5ACABD6664F7833C197FC09 /* ScriptedUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D6D4F3324A5026A784C4784 /* ScriptedUITests.swift */; };
+		B5C692365FB4D209C297AC2B /* GemmaGrammarChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B17E013DE4A2C27B87F2717F /* GemmaGrammarChecker.swift */; };
+		BE7CCC22AD6351F9FA580EB8 /* GrammarPrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0E2C9A11DA6389B23B9EEC2 /* GrammarPrompt.swift */; };
+		C18C7DC4683D9988F2E1D822 /* TestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2DE08853F668579C6FEC279 /* TestSupport.swift */; };
+		DA42B5E2DCBB7C4CC5B7366C /* GrammarPrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0E2C9A11DA6389B23B9EEC2 /* GrammarPrompt.swift */; };
+		DCBE95F0A773A5932F157FDC /* LiveRuntimeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14BD9A9DF521A9D447BCC592 /* LiveRuntimeTests.swift */; };
+		EA03300EA9F931CC74B38BAD /* CheckerModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10A7C21DA119E96CFBCAAAD1 /* CheckerModel.swift */; };
+		F0DE29F435BCB59D2DBF528B /* UITestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33EA1CC8331669A8E30C12AF /* UITestSupport.swift */; };
+		F50491D740594D3F27A34246 /* llama.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = D8CC643356218EC79B983588 /* llama.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		F80F9E53D41671E83A0CB367 /* llama.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D8CC643356218EC79B983588 /* llama.xcframework */; };
+		FBE7E5BAF5EFBA19F419A139 /* GrammarKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B5542E36D6FFE0393C2878D5 /* GrammarKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		FE5886E4349A4228F68BBCD5 /* GrammarCheckerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B076BA1BA07C73692D66DCD /* GrammarCheckerApp.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		676A959EC1B74C5EFE842A8E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 3437D03B52AAAAC76C19EF8D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 8DD3B619B7EBA0003448B2E4;
+			remoteInfo = GrammarCheckerApp;
+		};
+		8D83C8153A6E0BA27279ACF0 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 3437D03B52AAAAC76C19EF8D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 8DD3B619B7EBA0003448B2E4;
+			remoteInfo = GrammarCheckerApp;
+		};
+		F84EFEC7DD6A1388E41A68D7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 3437D03B52AAAAC76C19EF8D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 3CE060A7C03181C73930A5BE;
+			remoteInfo = GrammarKeyboard;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		929DE2584CB801375918ACAF /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				FBE7E5BAF5EFBA19F419A139 /* GrammarKeyboard.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D478F7F97B86E1B3987916D9 /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				F50491D740594D3F27A34246 /* llama.xcframework in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		10A7C21DA119E96CFBCAAAD1 /* CheckerModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckerModel.swift; sourceTree = "<group>"; };
+		14173D643526D4BEB68A32C3 /* KeyboardPanelViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardPanelViewTests.swift; sourceTree = "<group>"; };
+		14BD9A9DF521A9D447BCC592 /* LiveRuntimeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveRuntimeTests.swift; sourceTree = "<group>"; };
+		1B7C05E07558A25B20968D33 /* GrammarCheckerTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = GrammarCheckerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		1F0949BB343EB963F0B98594 /* GrammarChecking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrammarChecking.swift; sourceTree = "<group>"; };
+		2AF516DE6E57782E1FE0CE7D /* GrammarCheckerUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = GrammarCheckerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		2C97AFBAE7FE257E32254789 /* KeyboardSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardSession.swift; sourceTree = "<group>"; };
+		33EA1CC8331669A8E30C12AF /* UITestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestSupport.swift; sourceTree = "<group>"; };
+		383EC997A5FC42D6671338E9 /* GrammarPromptTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrammarPromptTests.swift; sourceTree = "<group>"; };
+		42257AA700B0A0705565B1CD /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
+		4B076BA1BA07C73692D66DCD /* GrammarCheckerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrammarCheckerApp.swift; sourceTree = "<group>"; };
+		96D2166DAB7F8413A81E456B /* KeyboardPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardPanelView.swift; sourceTree = "<group>"; };
+		9D6D4F3324A5026A784C4784 /* ScriptedUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptedUITests.swift; sourceTree = "<group>"; };
+		A0E2C9A11DA6389B23B9EEC2 /* GrammarPrompt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrammarPrompt.swift; sourceTree = "<group>"; };
+		A2DE08853F668579C6FEC279 /* TestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestSupport.swift; sourceTree = "<group>"; };
+		B17E013DE4A2C27B87F2717F /* GemmaGrammarChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GemmaGrammarChecker.swift; sourceTree = "<group>"; };
+		B5542E36D6FFE0393C2878D5 /* GrammarKeyboard.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = GrammarKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		BA192993E117A2C7810FB754 /* GrammarCheckerUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrammarCheckerUITests.swift; sourceTree = "<group>"; };
+		C9772D5CEDECC90874C26F02 /* KeyboardSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardSessionTests.swift; sourceTree = "<group>"; };
+		D0296DA3C19651A3DDB889F0 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		D8CC643356218EC79B983588 /* llama.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = llama.xcframework; path = Frameworks/llama.xcframework; sourceTree = "<group>"; };
+		E048D0B3A0291D7B148A67E0 /* CheckerModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckerModelTests.swift; sourceTree = "<group>"; };
+		F24F096A5F6B74476FEBE95F /* GemmaGrammarCheckerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GemmaGrammarCheckerTests.swift; sourceTree = "<group>"; };
+		F4016F5E5F8BD10B97CC442D /* GrammarCheckerApp.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = GrammarCheckerApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		93A4E5C5874A1512C6D87DDE /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F80F9E53D41671E83A0CB367 /* llama.xcframework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F98DF0C23AC3656AF01E715D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2C58F243F875F57CC427F893 /* llama.xcframework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		2E236DCDD8BAE8D37C3B279F = {
+			isa = PBXGroup;
+			children = (
+				E3E803B537BD7E3A138D1315 /* App */,
+				5ADF0C5D2CB6813C298409EA /* Keyboard */,
+				59C823EBA7B59A7515767FBA /* Shared */,
+				C7E9AD24D4BEAF5C32500F86 /* UITests */,
+				AB1D6594ED82437492B918E5 /* UnitTests */,
+				300171CFFC4F5909DF3FE753 /* Frameworks */,
+				6EEDA1595FC62EAC6534B458 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		300171CFFC4F5909DF3FE753 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				D8CC643356218EC79B983588 /* llama.xcframework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		59C823EBA7B59A7515767FBA /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				B17E013DE4A2C27B87F2717F /* GemmaGrammarChecker.swift */,
+				1F0949BB343EB963F0B98594 /* GrammarChecking.swift */,
+				A0E2C9A11DA6389B23B9EEC2 /* GrammarPrompt.swift */,
+				96D2166DAB7F8413A81E456B /* KeyboardPanelView.swift */,
+				2C97AFBAE7FE257E32254789 /* KeyboardSession.swift */,
+			);
+			name = Shared;
+			path = Sources/Shared;
+			sourceTree = "<group>";
+		};
+		5ADF0C5D2CB6813C298409EA /* Keyboard */ = {
+			isa = PBXGroup;
+			children = (
+				42257AA700B0A0705565B1CD /* KeyboardViewController.swift */,
+			);
+			name = Keyboard;
+			path = Sources/Keyboard;
+			sourceTree = "<group>";
+		};
+		6EEDA1595FC62EAC6534B458 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				F4016F5E5F8BD10B97CC442D /* GrammarCheckerApp.app */,
+				1B7C05E07558A25B20968D33 /* GrammarCheckerTests.xctest */,
+				2AF516DE6E57782E1FE0CE7D /* GrammarCheckerUITests.xctest */,
+				B5542E36D6FFE0393C2878D5 /* GrammarKeyboard.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		AB1D6594ED82437492B918E5 /* UnitTests */ = {
+			isa = PBXGroup;
+			children = (
+				E048D0B3A0291D7B148A67E0 /* CheckerModelTests.swift */,
+				F24F096A5F6B74476FEBE95F /* GemmaGrammarCheckerTests.swift */,
+				383EC997A5FC42D6671338E9 /* GrammarPromptTests.swift */,
+				14173D643526D4BEB68A32C3 /* KeyboardPanelViewTests.swift */,
+				C9772D5CEDECC90874C26F02 /* KeyboardSessionTests.swift */,
+				14BD9A9DF521A9D447BCC592 /* LiveRuntimeTests.swift */,
+				A2DE08853F668579C6FEC279 /* TestSupport.swift */,
+			);
+			path = UnitTests;
+			sourceTree = "<group>";
+		};
+		C7E9AD24D4BEAF5C32500F86 /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				BA192993E117A2C7810FB754 /* GrammarCheckerUITests.swift */,
+				9D6D4F3324A5026A784C4784 /* ScriptedUITests.swift */,
+				33EA1CC8331669A8E30C12AF /* UITestSupport.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
+		E3E803B537BD7E3A138D1315 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				10A7C21DA119E96CFBCAAAD1 /* CheckerModel.swift */,
+				D0296DA3C19651A3DDB889F0 /* ContentView.swift */,
+				4B076BA1BA07C73692D66DCD /* GrammarCheckerApp.swift */,
+			);
+			name = App;
+			path = Sources/App;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		3CE060A7C03181C73930A5BE /* GrammarKeyboard */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 769EAF76A0EA061142EED428 /* Build configuration list for PBXNativeTarget "GrammarKeyboard" */;
+			buildPhases = (
+				6E4B7BCA29A1A6CE3926E003 /* Sources */,
+				93A4E5C5874A1512C6D87DDE /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = GrammarKeyboard;
+			packageProductDependencies = (
+			);
+			productName = GrammarKeyboard;
+			productReference = B5542E36D6FFE0393C2878D5 /* GrammarKeyboard.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		40211CBC3CBEB42752BDCFE9 /* GrammarCheckerUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1D34015EF93FE92A3E523BD /* Build configuration list for PBXNativeTarget "GrammarCheckerUITests" */;
+			buildPhases = (
+				7EB56EBCDFE102E6000DB39D /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				8B7E596EFB881EDE325CB8A6 /* PBXTargetDependency */,
+			);
+			name = GrammarCheckerUITests;
+			packageProductDependencies = (
+			);
+			productName = GrammarCheckerUITests;
+			productReference = 2AF516DE6E57782E1FE0CE7D /* GrammarCheckerUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		4746E59D826D5B46700553F4 /* GrammarCheckerTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F223F5B8B7406A07E4D5E03C /* Build configuration list for PBXNativeTarget "GrammarCheckerTests" */;
+			buildPhases = (
+				6FDEA082B568CC057FC95038 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				64165D3FF2814B6A9C540A91 /* PBXTargetDependency */,
+			);
+			name = GrammarCheckerTests;
+			packageProductDependencies = (
+			);
+			productName = GrammarCheckerTests;
+			productReference = 1B7C05E07558A25B20968D33 /* GrammarCheckerTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		8DD3B619B7EBA0003448B2E4 /* GrammarCheckerApp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1DAB10F32DAC1CEDBA8FC8B6 /* Build configuration list for PBXNativeTarget "GrammarCheckerApp" */;
+			buildPhases = (
+				79CEA64D0C0D777B5878D429 /* Sources */,
+				F98DF0C23AC3656AF01E715D /* Frameworks */,
+				929DE2584CB801375918ACAF /* Embed Foundation Extensions */,
+				D478F7F97B86E1B3987916D9 /* Embed Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				31B9B6AC9744C3C52A6F3C7E /* PBXTargetDependency */,
+			);
+			name = GrammarCheckerApp;
+			packageProductDependencies = (
+			);
+			productName = GrammarCheckerApp;
+			productReference = F4016F5E5F8BD10B97CC442D /* GrammarCheckerApp.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		3437D03B52AAAAC76C19EF8D /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					3CE060A7C03181C73930A5BE = {
+						ProvisioningStyle = Automatic;
+					};
+					40211CBC3CBEB42752BDCFE9 = {
+						TestTargetID = 8DD3B619B7EBA0003448B2E4;
+					};
+					8DD3B619B7EBA0003448B2E4 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 0B8CC7E73E596798DCDD03DF /* Build configuration list for PBXProject "GrammarCheckerIOS" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 2E236DCDD8BAE8D37C3B279F;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 6EEDA1595FC62EAC6534B458 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				8DD3B619B7EBA0003448B2E4 /* GrammarCheckerApp */,
+				3CE060A7C03181C73930A5BE /* GrammarKeyboard */,
+				4746E59D826D5B46700553F4 /* GrammarCheckerTests */,
+				40211CBC3CBEB42752BDCFE9 /* GrammarCheckerUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		6E4B7BCA29A1A6CE3926E003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B5C692365FB4D209C297AC2B /* GemmaGrammarChecker.swift in Sources */,
+				4CD48CABDFCB6E0AA1FB82F4 /* GrammarChecking.swift in Sources */,
+				BE7CCC22AD6351F9FA580EB8 /* GrammarPrompt.swift in Sources */,
+				3F588152389B31339A5F9598 /* KeyboardPanelView.swift in Sources */,
+				915D0C258A6C49D26B4BFF8D /* KeyboardSession.swift in Sources */,
+				9261689D65512F91B07F8F44 /* KeyboardViewController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6FDEA082B568CC057FC95038 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0B1351A436ECDDF0C2C95AF5 /* CheckerModelTests.swift in Sources */,
+				831FC0CEB6ACC9EEE7C443A5 /* GemmaGrammarCheckerTests.swift in Sources */,
+				15EF15328748817917AA4CF4 /* GrammarPromptTests.swift in Sources */,
+				36E668F1DAA63231F570128E /* KeyboardPanelViewTests.swift in Sources */,
+				AB191806E13D90E1F096A559 /* KeyboardSessionTests.swift in Sources */,
+				DCBE95F0A773A5932F157FDC /* LiveRuntimeTests.swift in Sources */,
+				C18C7DC4683D9988F2E1D822 /* TestSupport.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		79CEA64D0C0D777B5878D429 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EA03300EA9F931CC74B38BAD /* CheckerModel.swift in Sources */,
+				7C20B61D9803AF7B07F99F72 /* ContentView.swift in Sources */,
+				1A4C5ABFD85B202932AB6FCF /* GemmaGrammarChecker.swift in Sources */,
+				FE5886E4349A4228F68BBCD5 /* GrammarCheckerApp.swift in Sources */,
+				7C152E0CE220FF56AF8910F2 /* GrammarChecking.swift in Sources */,
+				DA42B5E2DCBB7C4CC5B7366C /* GrammarPrompt.swift in Sources */,
+				918E563413ABD6788CC0B22E /* KeyboardPanelView.swift in Sources */,
+				31FB9D6615CEA32D6B585937 /* KeyboardSession.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7EB56EBCDFE102E6000DB39D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5BAFD45846C0F2F3CEA0C78A /* GrammarCheckerUITests.swift in Sources */,
+				B5ACABD6664F7833C197FC09 /* ScriptedUITests.swift in Sources */,
+				F0DE29F435BCB59D2DBF528B /* UITestSupport.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		31B9B6AC9744C3C52A6F3C7E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 3CE060A7C03181C73930A5BE /* GrammarKeyboard */;
+			targetProxy = F84EFEC7DD6A1388E41A68D7 /* PBXContainerItemProxy */;
+		};
+		64165D3FF2814B6A9C540A91 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 8DD3B619B7EBA0003448B2E4 /* GrammarCheckerApp */;
+			targetProxy = 8D83C8153A6E0BA27279ACF0 /* PBXContainerItemProxy */;
+		};
+		8B7E596EFB881EDE325CB8A6 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 8DD3B619B7EBA0003448B2E4 /* GrammarCheckerApp */;
+			targetProxy = 676A959EC1B74C5EFE842A8E /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		4D3091BBDAA225DFAA49B15B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mistertea.grammarchecker.ios.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/GrammarChecker.app/GrammarChecker";
+			};
+			name = Debug;
+		};
+		53B5E993A64E9ECA61571EF5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Resources/App/GrammarCheckerApp.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"Frameworks\"",
+				);
+				INFOPLIST_FILE = Resources/App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				OTHER_LDFLAGS = "$(inherited)";
+				PRODUCT_NAME = GrammarChecker;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		5910C0BC360429423B0044EE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Resources/Keyboard/GrammarKeyboard.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"Frameworks\"",
+				);
+				INFOPLIST_FILE = Resources/Keyboard/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.mistertea.grammarchecker.ios.keyboard;
+				PRODUCT_NAME = GrammarKeyboard;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		6D5AD81F9F38D078C806E013 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Resources/Keyboard/GrammarKeyboard.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"Frameworks\"",
+				);
+				INFOPLIST_FILE = Resources/Keyboard/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.mistertea.grammarchecker.ios.keyboard;
+				PRODUCT_NAME = GrammarKeyboard;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		7A15EC001992E180AD5711FE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mistertea.grammarchecker.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.1;
+			};
+			name = Release;
+		};
+		9DD1C86CFED3C8C1722A0B13 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mistertea.grammarchecker.ios.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = GrammarCheckerApp;
+			};
+			name = Debug;
+		};
+		A4B6A3476CD04704436AD67F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mistertea.grammarchecker.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.1;
+			};
+			name = Debug;
+		};
+		BA6B5B67276B843A3BF4319E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mistertea.grammarchecker.ios.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/GrammarChecker.app/GrammarChecker";
+			};
+			name = Release;
+		};
+		BDFE23EEFDE2876407B6A6C0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Resources/App/GrammarCheckerApp.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"Frameworks\"",
+				);
+				INFOPLIST_FILE = Resources/App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				OTHER_LDFLAGS = "$(inherited)";
+				PRODUCT_NAME = GrammarChecker;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		BFB1BFAA975D1C971CFC7A88 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mistertea.grammarchecker.ios.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = GrammarCheckerApp;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		0B8CC7E73E596798DCDD03DF /* Build configuration list for PBXProject "GrammarCheckerIOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A4B6A3476CD04704436AD67F /* Debug */,
+				7A15EC001992E180AD5711FE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		1DAB10F32DAC1CEDBA8FC8B6 /* Build configuration list for PBXNativeTarget "GrammarCheckerApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BDFE23EEFDE2876407B6A6C0 /* Debug */,
+				53B5E993A64E9ECA61571EF5 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		769EAF76A0EA061142EED428 /* Build configuration list for PBXNativeTarget "GrammarKeyboard" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6D5AD81F9F38D078C806E013 /* Debug */,
+				5910C0BC360429423B0044EE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A1D34015EF93FE92A3E523BD /* Build configuration list for PBXNativeTarget "GrammarCheckerUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9DD1C86CFED3C8C1722A0B13 /* Debug */,
+				BFB1BFAA975D1C971CFC7A88 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F223F5B8B7406A07E4D5E03C /* Build configuration list for PBXNativeTarget "GrammarCheckerTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4D3091BBDAA225DFAA49B15B /* Debug */,
+				BA6B5B67276B843A3BF4319E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 3437D03B52AAAAC76C19EF8D /* Project object */;
+}

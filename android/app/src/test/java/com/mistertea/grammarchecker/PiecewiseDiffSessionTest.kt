@@ -1,6 +1,7 @@
 package com.mistertea.grammarchecker
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -71,6 +72,18 @@ class PiecewiseDiffSessionTest {
     }
 
     @Test
+    fun changed_word_is_one_piece() {
+        val session = PiecewiseDiffSession(
+            "Their going to the libary tomorow.",
+            "They're going to the library tomorrow.",
+            contextMargin = 3
+        )
+
+        assertEquals(listOf("They're", "library", "tomorrow"), session.pieces.map { it.replacement })
+        assertEquals(DiffOp('-', "Their"), session.pieces.first().previewOps.first())
+    }
+
+    @Test
     fun edits_larger_than_twenty_characters_are_skipped_from_pieces() {
         val originalText = "A 1234567890123456789012345 B teh C"
         val correctedText = "A Z B the C"
@@ -85,5 +98,37 @@ class PiecewiseDiffSessionTest {
             session.applyCurrentPiece()
         }
         assertEquals("A 1234567890123456789012345 B the C", session.workingText)
+    }
+
+    @Test
+    fun fromEdits_offers_each_edit_as_one_piece() {
+        val original = "I'm gonna recieve it."
+        val session = PiecewiseDiffSession.fromEdits(
+            original,
+            listOf(TextEdit(4, "gonna", "going to"), TextEdit(10, "recieve", "receive")),
+            contextMargin = 3
+        )
+        assertEquals(listOf("going to", "receive"), session.pieces.map { it.replacement })
+        val first = session.pieces[0]
+        assertEquals(
+            listOf(DiffOp('=', "'m "), DiffOp('-', "gonna"), DiffOp('+', "going to"), DiffOp('=', " re")),
+            first.previewOps
+        )
+        assertTrue(first.leftTrimmed)
+        assertTrue(first.rightTrimmed)
+        assertEquals("I'm going to recieve it.", session.applyCurrentPiece())
+        assertEquals(listOf(TextEdit(13, "recieve", "receive")), session.remainingEdits())
+        assertEquals("I'm going to receive it.", session.applyCurrentPiece())
+    }
+
+    @Test
+    fun fromEdits_leaves_out_edits_larger_than_the_limit() {
+        val original = "Hi due to the fact that it rained."
+        val session = PiecewiseDiffSession.fromEdits(
+            original,
+            listOf(TextEdit(0, "Hi", "Hello"), TextEdit(3, "due to the fact that", "because"))
+        )
+        assertEquals(listOf("Hello"), session.pieces.map { it.replacement })
+        assertFalse(session.pieces[0].leftTrimmed)
     }
 }

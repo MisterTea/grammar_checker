@@ -27,10 +27,11 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -39,9 +40,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import com.mistertea.grammarchecker.ui.theme.GrammarCheckerTheme
 
 class MainActivity : ComponentActivity() {
@@ -60,7 +58,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun GrammarCheckerApp(
     checkerProviders: List<(Context) -> GrammarCheckerEngine> = listOf(
-        { context -> MediaPipeGrammarChecker(context) }
+        { context -> GrammarCheckerEngines.create(context) }
     )
 ) {
     Scaffold(
@@ -80,50 +78,19 @@ fun GrammarCheckerScreen(
     checkerProviders: List<(Context) -> GrammarCheckerEngine>
 ) {
     val context = LocalContext.current
-    val checkers = remember { checkerProviders.map { provider -> provider(context) } }
     val scope = rememberCoroutineScope()
+    val model = remember {
+        CheckerScreenModel(checkerProviders.map { provider -> provider(context) }, scope)
+    }
+    val state by model.state.collectAsState()
     val scrollState = rememberScrollState()
-
     var inputText by rememberSaveable { mutableStateOf("") }
-    var outputText by rememberSaveable { mutableStateOf("") }
-    var isWorking by rememberSaveable { mutableStateOf(false) }
-    var statusText by rememberSaveable { mutableStateOf("Model not loaded") }
-    var errorText by rememberSaveable { mutableStateOf<String?>(null) }
-    var activeChecker by remember { mutableStateOf<GrammarCheckerEngine?>(null) }
-    var engineLabel by rememberSaveable { mutableStateOf("None") }
 
     DisposableEffect(Unit) {
-        onDispose {
-            checkers.forEach { checker -> checker.close() }
-        }
+        onDispose { model.close() }
     }
 
-    LaunchedEffect(Unit) {
-        statusText = "Preparing model..."
-        errorText = null
-        val errors = mutableListOf<String>()
-        var loaded = false
-        for ((index, checker) in checkers.withIndex()) {
-            val result = withContext(Dispatchers.IO) { checker.initIfNeeded() }
-            if (result.isSuccess) {
-                activeChecker = checker
-                engineLabel = checker.name
-                statusText = if (index == 0) "Model ready" else "Using fallback model"
-                if (errors.isNotEmpty()) {
-                    errorText = errors.joinToString(separator = "\n")
-                }
-                loaded = true
-                break
-            } else {
-                val message = result.exceptionOrNull()?.message ?: "Unknown error"
-                errors.add("${checker.name}: $message")
-            }
-        }
-        if (!loaded) {
-            statusText = "Model error"
-            errorText = errors.joinToString(separator = "\n")
-        }
-    }
+    LaunchedEffect(Unit) { model.initialize() }
 
     Column(
         modifier = Modifier
@@ -133,7 +100,10 @@ fun GrammarCheckerScreen(
             .verticalScroll(scrollState),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(text = "$statusText (Engine: $engineLabel)")
+        Text(
+            text = "${state.statusText} (Engine: ${state.engineLabel})",
+            modifier = Modifier.testTag("statusText")
+        )
         Button(
             onClick = {
                 context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -146,8 +116,8 @@ fun GrammarCheckerScreen(
             text = "Enable \"Grammar Suggestions Overlay\" to check text in other apps.",
             modifier = Modifier.fillMaxWidth()
         )
-        if (errorText != null) {
-            Text(text = errorText ?: "", modifier = Modifier.fillMaxWidth())
+        state.errorText?.let { errorText ->
+            Text(text = errorText, modifier = Modifier.fillMaxWidth().testTag("errorText"))
         }
         OutlinedTextField(
             value = inputText,
@@ -160,39 +130,21 @@ fun GrammarCheckerScreen(
             keyboardOptions = KeyboardOptions.Default.copy(imeAction = ImeAction.Default)
         )
         Button(
-            onClick = {
-                val checker = activeChecker
-                if (inputText.isBlank() || isWorking || checker == null) return@Button
-                isWorking = true
-                errorText = null
-                outputText = ""
-                scope.launch {
-                    val result = withContext(Dispatchers.IO) {
-                        checker.checkGrammar(inputText)
-                    }
-                    if (result.isSuccess) {
-                        outputText = result.getOrDefault("")
-                    } else {
-                        errorText = result.exceptionOrNull()?.message
-                    }
-                    isWorking = false
-                }
-            },
-            enabled = inputText.isNotBlank() && !isWorking
-            ,
+            onClick = { model.check(inputText) },
+            enabled = inputText.isNotBlank() && !state.isWorking,
             modifier = Modifier.testTag("checkButton")
         ) {
-            if (isWorking) {
+            if (state.isWorking) {
                 CircularProgressIndicator(modifier = Modifier.heightIn(max = 20.dp))
                 Text(text = " Checking...")
             } else {
                 Text("Check Grammar")
             }
         }
-        if (outputText.isNotBlank()) {
+        if (state.outputText.isNotBlank()) {
             Text(text = "Corrected:")
             OutlinedTextField(
-                value = outputText,
+                value = state.outputText,
                 onValueChange = {},
                 modifier = Modifier
                     .fillMaxWidth()

@@ -11,15 +11,15 @@ import org.junit.runner.RunWith
 import org.junit.Assert.assertTrue
 
 @RunWith(AndroidJUnit4::class)
-class MediaPipeGrammarCheckerTest {
+class AiCoreGrammarCheckerTest {
 
-    private val tag = "MediaPipeGrammarTest"
-    private lateinit var checker: MediaPipeGrammarChecker
+    private val tag = "AiCoreGrammarTest"
+    private lateinit var checker: AiCoreGrammarChecker
 
     @Before
     fun setUp() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        checker = MediaPipeGrammarChecker(context)
+        checker = AiCoreGrammarChecker(context)
     }
 
     @After
@@ -28,18 +28,19 @@ class MediaPipeGrammarCheckerTest {
     }
 
     @Test
-    fun mediapipeModel_generatesCorrection() {
+    fun aiCoreFull_generatesCorrection() {
         val initStartNs = System.nanoTime()
         val initResult = checker.initIfNeeded()
         val initMs = (System.nanoTime() - initStartNs) / 1_000_000.0
         Log.i(tag, "Init phase took ${"%.2f".format(initMs)} ms")
         assumeTrue(
-            "LiteRT-LM model missing; add gemma-4-E2B-it.litertlm to app/src/main/assets.",
+            "AICore Preview FAST is unavailable on this device.",
             initResult.isSuccess
         )
 
         val startNs = System.nanoTime()
-        val result = checker.checkGrammar("Hi my name is Jason")
+        var corrections: SuggestionResult? = null
+        val result = checker.checkGrammar("Hi my name is Jason") { corrections = it }
         val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
         Log.i(tag, "LLM phase took ${"%.2f".format(elapsedMs)} ms")
         assertTrue(
@@ -47,7 +48,8 @@ class MediaPipeGrammarCheckerTest {
             result.isSuccess
         )
 
-        val output = result.getOrDefault("")
+        assertTrue("Corrections were not reported before style", corrections != null)
+        val output = result.getOrThrow().revised
         assertTrue("Output did not mention Jason: $output", output.contains("Jason"))
         assertTrue(
             "Output did not contain expected correction: $output",

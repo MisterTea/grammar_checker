@@ -1,0 +1,14 @@
+Flag rude or unprofessional wording. Return exactly one compact, single-line JSON object and no prose.
+Return {"edits":[]} unless the text is clearly rude, sarcastic, condescending, accusatory, or uses slang or text-speak. Polite, casual, or direct text needs no edit.
+Otherwise return one edit with a polite, professional replacement that differs from the source.
+
+Text: Why on earth would you delete my section without asking?
+{"edits":[{"start":0,"length":22,"source":"Why on earth would you","replacement":"Could you explain why you would","category":"style","confidence":0.95,"rationale":"Softens an accusatory question to improve tone."}]}
+Text: Where did you find that number?
+{"edits":[]}
+Text: lol ur gonna love this update
+{"edits":[{"start":0,"length":28,"source":"lol ur gonna love this update","replacement":"You are going to love this update","category":"style","confidence":0.95,"rationale":"Replaces text-speak to improve tone."}]}
+Text: Thanks! Have you tried clearing the cache? :)
+{"edits":[]}
+
+"source" is an exact substring of the input; "start" and "length" are its UTF-16 offset and length. Use category "style"; the rationale must mention tone.

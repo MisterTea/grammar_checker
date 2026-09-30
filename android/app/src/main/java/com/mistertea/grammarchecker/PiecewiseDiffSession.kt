@@ -11,18 +11,18 @@ data class DiffPiece(
     val rightTrimmed: Boolean
 )
 
-class PiecewiseDiffSession(
-    private val original: String,
-    suggestion: String,
-    private val contextMargin: Int = 3,
-    private val maxEditChars: Int = 20
+class PiecewiseDiffSession private constructor(
+    original: String,
+    val pieces: List<DiffPiece>
 ) {
-    val pieces: List<DiffPiece> = buildDiffPieces(
-        original = original,
-        suggestion = suggestion,
-        contextMargin = contextMargin,
-        maxEditChars = maxEditChars
-    )
+    /** Pieces for the diff between [original] and [suggestion]. */
+    constructor(
+        original: String,
+        suggestion: String,
+        contextMargin: Int = 3,
+        maxEditChars: Int = 20
+    ) : this(original, buildDiffPieces(original, suggestion, contextMargin, maxEditChars))
+
     var pieceIndex: Int = 0
         private set
     var workingText: String = original
@@ -54,16 +54,64 @@ class PiecewiseDiffSession(
         pieceIndex += 1
     }
 
+    /** Pieces not yet applied or skipped, as edits on [workingText]. */
+    fun remainingEdits(): List<TextEdit> = pieces.drop(pieceIndex).map { piece ->
+        val start = piece.originalStart + appliedDelta
+        TextEdit(start, workingText.substring(start, piece.originalEnd + appliedDelta), piece.replacement)
+    }
+
     companion object {
+        /**
+         * One piece per edit, so each piece is a change the model proposed;
+         * re-diffing the revised text can pair unrelated words instead.
+         * [edits] must not overlap.
+         */
+        fun fromEdits(
+            original: String,
+            edits: List<TextEdit>,
+            contextMargin: Int = 3,
+            maxEditChars: Int = 20
+        ): PiecewiseDiffSession {
+            val pieces = edits.sortedBy { it.start }.mapNotNull { edit ->
+                val ops = buildCompactOps(edit.source, edit.replacement)
+                if (ops.filter { it.type != '=' }.sumOf { it.text.length } > maxEditChars) return@mapNotNull null
+                val left = original.substring(0, edit.start).takeLast(contextMargin)
+                val right = original.substring(edit.end).take(contextMargin)
+                DiffPiece(
+                    originalStart = edit.start,
+                    originalEnd = edit.end,
+                    replacement = edit.replacement,
+                    previewOps = listOfNotNull(left.takeIf { it.isNotEmpty() }?.let { DiffOp('=', it) }) +
+                        ops +
+                        listOfNotNull(right.takeIf { it.isNotEmpty() }?.let { DiffOp('=', it) }),
+                    leftTrimmed = edit.start > contextMargin,
+                    rightTrimmed = original.length - edit.end > contextMargin
+                )
+            }
+            return PiecewiseDiffSession(original, pieces)
+        }
+
+        /** Words (with apostrophes), whitespace runs, and single other characters. */
+        private val TOKEN = Regex("""[\p{L}\p{N}'’]+|\s+|.""")
+
+        private fun tokenize(text: String): List<String> =
+            TOKEN.findAll(text).map { it.value }.toList()
+
+        /**
+         * Diffs whole tokens so a changed word is one piece ("Their" ->
+         * "They're"), not scattered character edits.
+         */
         fun buildCompactOps(original: String, suggestion: String): List<DiffOp> {
             val ops = mutableListOf<DiffOp>()
-            val m = original.length
-            val n = suggestion.length
+            val a = tokenize(original)
+            val b = tokenize(suggestion)
+            val m = a.size
+            val n = b.size
             val lcs = Array(m + 1) { IntArray(n + 1) }
 
             for (i in m - 1 downTo 0) {
                 for (j in n - 1 downTo 0) {
-                    lcs[i][j] = if (original[i] == suggestion[j]) {
+                    lcs[i][j] = if (a[i] == b[j]) {
                         lcs[i + 1][j + 1] + 1
                     } else {
                         maxOf(lcs[i + 1][j], lcs[i][j + 1])
@@ -75,27 +123,27 @@ class PiecewiseDiffSession(
             var j = 0
             while (i < m && j < n) {
                 when {
-                    original[i] == suggestion[j] -> {
-                        ops.add(DiffOp('=', original[i].toString()))
+                    a[i] == b[j] -> {
+                        ops.add(DiffOp('=', a[i]))
                         i += 1
                         j += 1
                     }
                     lcs[i + 1][j] >= lcs[i][j + 1] -> {
-                        ops.add(DiffOp('-', original[i].toString()))
+                        ops.add(DiffOp('-', a[i]))
                         i += 1
                     }
                     else -> {
-                        ops.add(DiffOp('+', suggestion[j].toString()))
+                        ops.add(DiffOp('+', b[j]))
                         j += 1
                     }
                 }
             }
             while (i < m) {
-                ops.add(DiffOp('-', original[i].toString()))
+                ops.add(DiffOp('-', a[i]))
                 i += 1
             }
             while (j < n) {
-                ops.add(DiffOp('+', suggestion[j].toString()))
+                ops.add(DiffOp('+', b[j]))
                 j += 1
             }
 

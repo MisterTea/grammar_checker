@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lets debug builds on an emulator reach the host llama-server (10.0.2.2). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application android:usesCleartextTraffic="true">
+        <activity
+            android:name=".OverlayFixtureActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.Light" />
+    </application>
+
+</manifest>

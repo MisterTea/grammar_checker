@@ -73,6 +73,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--log-steps", type=int, default=20)
     parser.add_argument("--save-steps", type=int, default=200)
     parser.add_argument("--eval-steps", type=int, default=200)
+    parser.add_argument("--max-steps", type=int, default=-1, help="If > 0, overrides epochs.")
     parser.add_argument(
         "--early-stopping-patience",
         type=int,
@@ -282,6 +283,7 @@ def build_prompt(tokenizer, source: str) -> str:
 
 
 def main() -> int:
+    os.environ["PYTORCH_MPS_HIGH_WATERMARK_RATIO"] = "0.0"
     args = parse_args()
     if args.val_ratio < 0 or args.test_ratio < 0 or args.val_ratio + args.test_ratio >= 1:
         raise ValueError("Invalid split ratios. Need val_ratio >= 0, test_ratio >= 0, val_ratio+test_ratio < 1.")
@@ -464,6 +466,7 @@ def main() -> int:
         gradient_accumulation_steps=args.grad_accum,
         learning_rate=args.learning_rate,
         num_train_epochs=args.epochs,
+        max_steps=args.max_steps,
         warmup_ratio=args.warmup_ratio,
         weight_decay=args.weight_decay,
         logging_strategy="steps",

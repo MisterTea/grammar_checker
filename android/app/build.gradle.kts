@@ -4,6 +4,10 @@ plugins {
 }
 
 android {
+    androidResources {
+        // Leftover MediaPipe/LiteRT models; AICore provides Gemma 4 E4B.
+        ignoreAssetsPatterns += listOf("!*.litertlm", "!*.task", "!*.ipynb")
+    }
     namespace = "com.mistertea.grammarchecker"
     compileSdk {
         version = release(36)
@@ -20,6 +24,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            enableUnitTestCoverage = true
+            enableAndroidTestCoverage = true
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -35,18 +43,16 @@ android {
     buildFeatures {
         compose = true
     }
-
-    packaging {
-        resources {
-            excludes -= listOf("**/*.task", "**/*.litertlm")
-        }
+    sourceSets {
+        // Fakes shared by the unit and instrumented tests.
+        getByName("test").kotlin.srcDir("src/testShared/java")
+        getByName("androidTest").kotlin.srcDir("src/testShared/java")
+    }
+    testOptions {
+        // android.util.Log and friends return defaults instead of throwing.
+        unitTests.isReturnDefaultValues = true
     }
 
-    androidResources {
-        noCompress += listOf("task", "litertlm")
-        ignoreAssetsPattern =
-            "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~"
-    }
 }
 
 dependencies {
@@ -59,10 +65,14 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material3.adaptive.navigation.suite)
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.10.0")
+    implementation("com.google.mlkit:genai-prompt:1.0.0-beta4")
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20250517")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
     androidTestImplementation(libs.androidx.espresso.core)
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.tooling)

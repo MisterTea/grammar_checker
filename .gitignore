@@ -1,6 +1,10 @@
 *.task
 *.litertlm
 *.gguf
+macos/.build/
+macos/Frameworks/
+macos/Resources/Tools/llama-server
+macos/artifacts/
 
 .DS_Store
 *.afdesign~lock~
@@ -177,3 +181,11 @@ cython_debug/
 
 # PyPI configuration file
 .pypirc
+
+# Local models, training runs, and benchmark outputs
+models/
+runs/
+mlflow.db
+/benchmark_*.txt
+# Built by ios/scripts/bootstrap_llama.sh
+ios/Frameworks/

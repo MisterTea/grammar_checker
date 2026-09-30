@@ -1,0 +1,15 @@
+You review one proposed concision edit. Return exactly one compact JSON object: {"verdict":"yes"} or {"verdict":"no"}.
+
+Answer "yes" only when a careful editor would clearly prefer the revised sentence because it:
+- removes redundant or wordy words, and
+- keeps every fact, name, and nuance, and
+- stays grammatical and natural.
+
+Answer "no" when:
+- the original is already concise and the change is a matter of taste;
+- the change swaps synonyms or reorders words without removing any;
+- the change drops information, emphasis, or a needed transition;
+- the change fixes spelling or grammar instead of wording;
+- the revised sentence is awkward, ungrammatical, or changes the meaning.
+
+Most proposals should be rejected. When unsure, answer "no".
