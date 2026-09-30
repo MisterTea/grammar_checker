@@ -26,6 +26,13 @@ final class OverlayController: SuggestionOverlay {
     private var pointerLeftCardAt: Date?
     private var onAccept: ((WritingSuggestion) -> Void)?
     private var onDismiss: ((WritingSuggestion) -> Void)?
+    /// The menu behind the card's gear button; without one the card has no gear.
+    var settingsMenu: (() -> NSMenu?)?
+    /// Shows `menu` below `view`; replaced in tests because menu tracking is modal.
+    var presentMenu: (NSMenu, NSView) -> Void = { menu, view in
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.minY - 4), in: view)
+    }
+    private(set) var menuOpen = false
 
     init(
         hoverDelay: TimeInterval = 1.0,
@@ -172,7 +179,7 @@ final class OverlayController: SuggestionOverlay {
     }
 
     private func checkHoverCardPointer() {
-        guard cardOpenedByHover, let card = cardPanel, let id = cardSuggestionID else { return }
+        guard cardOpenedByHover, !menuOpen, let card = cardPanel, let id = cardSuggestionID else { return }
         let location = pointerLocation()
         let overCard = card.frame.insetBy(dx: -8, dy: -8).contains(location)
         let overWord = hotspot(at: location)?.suggestion.id == id
@@ -208,7 +215,8 @@ final class OverlayController: SuggestionOverlay {
                 let handler = self.onDismiss
                 self.clear()
                 handler?(suggestion)
-            }
+            },
+            onSettings: settingsMenu == nil ? nil : { [weak self] button in self?.openSettingsMenu(from: button) }
         )
         let anchor = hotspot.underline
         let size = controller.view.fittingSize
@@ -238,6 +246,14 @@ final class OverlayController: SuggestionOverlay {
         cardSuggestionID = suggestionID
         cardOpenedByHover = byHover
         if byHover { startHoverCloseTimer() }
+    }
+
+    private func openSettingsMenu(from button: NSView) {
+        guard let menu = settingsMenu?() else { return }
+        cardOpenedByHover = false
+        menuOpen = true
+        presentMenu(menu, button)
+        menuOpen = false
     }
 
     private func closeCard() {
@@ -345,15 +361,42 @@ private final class FirstMouseButton: NSButton {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
+private final class GearButton: NSButton {
+    init(target: AnyObject, action: Selector) {
+        super.init(frame: .zero)
+        self.target = target
+        self.action = action
+        isBordered = false
+        image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: "Settings")?
+            .withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
+        imagePosition = .imageOnly
+        contentTintColor = .secondaryLabelColor
+        toolTip = "GrammarChecker settings"
+        setAccessibilityLabel("Settings")
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override var intrinsicContentSize: NSSize { NSSize(width: 22, height: 22) }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 private final class SuggestionCardController: NSViewController {
     private let suggestion: WritingSuggestion
     private let onAccept: () -> Void
     private let onDismiss: () -> Void
+    private let onSettings: ((NSView) -> Void)?
 
-    init(suggestion: WritingSuggestion, onAccept: @escaping () -> Void, onDismiss: @escaping () -> Void) {
+    init(
+        suggestion: WritingSuggestion,
+        onAccept: @escaping () -> Void,
+        onDismiss: @escaping () -> Void,
+        onSettings: ((NSView) -> Void)?
+    ) {
         self.suggestion = suggestion
         self.onAccept = onAccept
         self.onDismiss = onDismiss
+        self.onSettings = onSettings
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -381,6 +424,12 @@ private final class SuggestionCardController: NSViewController {
         header.orientation = .horizontal
         header.alignment = .centerY
         header.spacing = 6
+        if onSettings != nil {
+            let spacer = NSView()
+            spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            header.addArrangedSubview(spacer)
+            header.addArrangedSubview(GearButton(target: self, action: #selector(openSettings)))
+        }
 
         let replacement = NSTextField(wrappingLabelWithString: "")
         replacement.attributedStringValue = changeText()
@@ -425,6 +474,7 @@ private final class SuggestionCardController: NSViewController {
             stack.bottomAnchor.constraint(equalTo: background.bottomAnchor),
             stack.widthAnchor.constraint(equalToConstant: Self.width),
             buttons.widthAnchor.constraint(equalToConstant: textWidth),
+            header.widthAnchor.constraint(equalToConstant: textWidth),
             replacement.widthAnchor.constraint(lessThanOrEqualToConstant: textWidth),
             rationale.widthAnchor.constraint(lessThanOrEqualToConstant: textWidth)
         ])
@@ -450,6 +500,7 @@ private final class SuggestionCardController: NSViewController {
         return text
     }
 
+    @objc private func openSettings(_ sender: NSButton) { onSettings?(sender) }
     @objc private func acceptSuggestion() { onAccept() }
     @objc private func dismissSuggestion() { onDismiss() }
 }

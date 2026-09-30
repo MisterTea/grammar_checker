@@ -188,6 +188,10 @@ final class FakeAccessibilityEnvironment: AccessibilityEnvironment {
     private(set) var onEvent: ((AccessibilityEvent) -> Void)?
     private(set) var stopCount = 0
 
+    var bundleIdentifiers: [pid_t: String] = [42: "com.example.writer", 43: "com.example.other"]
+
+    func bundleIdentifier(of application: pid_t) -> String? { bundleIdentifiers[application] }
+
     func focusedField(of application: pid_t) -> TextFieldElement? { fields[application] }
 
     func start(onEvent: @escaping (AccessibilityEvent) -> Void) {

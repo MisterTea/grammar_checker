@@ -10,6 +10,8 @@ final class AccessibilityCoordinatorTests: XCTestCase {
     private var overlay: FakeOverlay!
     private var field: FakeField!
     private var coordinator: AccessibilityCoordinator!
+    private var disabled: DisabledApplications!
+    private var suiteName: String!
 
     private static let corrections: [(String, String, String, Double, String)] = [
         ("She go", "She goes", "grammar", 0.99, "Subject-verb agreement"),
@@ -37,16 +39,20 @@ final class AccessibilityCoordinatorTests: XCTestCase {
         timing.checkDelay = .zero
         timing.valueCoalesceDelay = 0.02
         timing.fullReadInterval = 0.3
+        suiteName = "GrammarCheckerCoordinatorTests-\(UUID().uuidString)"
+        disabled = DisabledApplications(defaults: UserDefaults(suiteName: suiteName)!)
         coordinator = AccessibilityCoordinator(
             modelManager: manager,
             overlay: overlay,
             environment: environment,
+            disabledApplications: disabled,
             timing: timing
         )
     }
 
     override func tearDown() async throws {
         coordinator?.stop()
+        if let suiteName { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
         if let directory { try? FileManager.default.removeItem(at: directory) }
     }
 
@@ -199,6 +205,58 @@ final class AccessibilityCoordinatorTests: XCTestCase {
         XCTAssertEqual(field.text, "She go to teh store.")
         XCTAssertEqual(field.setTextCalls, 0)
         XCTAssertEqual(coordinator.lastDiagnostic, "accept failed: the focused field rejected the replacement")
+    }
+
+    func testDisabledApplicationsAreNotCheckedUntilTurnedBackOn() async {
+        await startReady()
+        XCTAssertEqual(overlay.sources, ["She go", "teh"])
+        let checks = runtime.requests.count
+
+        disabled.disable(TargetApplication(bundleID: "com.example.writer", name: "Writer"))
+        XCTAssertTrue(overlay.shown.isEmpty, "Turning an app off clears its suggestions")
+        XCTAssertEqual(coordinator.lastDiagnostic, "checking is turned off for this application")
+        field.text = "She go to teh store again."
+        coordinator.poll()
+        environment.send(.focusChanged)
+        await settle()
+        XCTAssertEqual(runtime.requests.count, checks)
+        XCTAssertTrue(overlay.shown.isEmpty)
+
+        let other = FakeField("Another field is teh best.")
+        environment.fields[43] = other
+        environment.frontmostApplication = 43
+        environment.send(.applicationActivated)
+        await settle()
+        XCTAssertEqual(checkedTexts.last, "Another field is teh best.", "Other apps are still checked")
+
+        environment.frontmostApplication = 42
+        environment.send(.applicationActivated)
+        disabled.enable("com.example.writer")
+        await settle()
+        XCTAssertEqual(checkedTexts.last, "She go to teh store again.")
+        XCTAssertEqual(overlay.sources, ["She go", "teh"])
+    }
+
+    func testDisabledApplicationsPersistSortedByName() throws {
+        let suite = "GrammarCheckerDisabledTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = DisabledApplications(defaults: defaults)
+        var notifications = 0
+        let observer = NotificationCenter.default.addObserver(
+            forName: .disabledApplicationsDidChange, object: store, queue: nil
+        ) { _ in notifications += 1 }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        store.disable(TargetApplication(bundleID: "com.hnc.Discord", name: "Discord"))
+        store.disable(TargetApplication(bundleID: "com.apple.mail", name: "mail"))
+        store.disable(TargetApplication(bundleID: "com.tinyspeck.slackmacgap", name: "Slack"))
+        store.enable("com.tinyspeck.slackmacgap")
+        store.enable("com.not.there")
+        XCTAssertEqual(notifications, 4)
+        XCTAssertEqual(DisabledApplications(defaults: defaults).all.map(\.name), ["Discord", "mail"])
+        XCTAssertTrue(store.contains("com.hnc.Discord"))
+        XCTAssertFalse(store.contains(nil))
     }
 
     func testImplausibleRangeBoundsAreRejected() {

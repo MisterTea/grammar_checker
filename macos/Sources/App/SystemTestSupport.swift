@@ -29,17 +29,29 @@ struct SystemTestConfiguration {
     func makeController() throws -> AppController {
         let modelManager = try scriptURL.map(makeScriptedModelManager) ?? ModelManager()
         let recorder = stateURL.map(SystemTestStateRecorder.init)
-        var overlay: SuggestionOverlay = OverlayController()
-        if let recorder { overlay = RecordingOverlay(wrapping: overlay, recorder: recorder) }
-        let coordinator = AccessibilityCoordinator(modelManager: modelManager, overlay: overlay)
-
         let defaults = UserDefaults(suiteName: Self.defaultsSuite)!
         defaults.removePersistentDomain(forName: Self.defaultsSuite)
+        let disabled = DisabledApplications(defaults: defaults)
+        let overlayController = OverlayController()
+        var overlay: SuggestionOverlay = overlayController
+        if let recorder { overlay = RecordingOverlay(wrapping: overlay, recorder: recorder) }
+        let coordinator = AccessibilityCoordinator(
+            modelManager: modelManager,
+            overlay: overlay,
+            disabledApplications: disabled
+        )
+
         var environment = AppEnvironment()
         environment.defaults = defaults
         environment.loginItem = InertLoginItem()
         environment.requestTrust = {}
-        let controller = AppController(modelManager: modelManager, checking: coordinator, environment: environment)
+        let controller = AppController(
+            modelManager: modelManager,
+            checking: coordinator,
+            environment: environment,
+            disabledApplications: disabled
+        )
+        overlayController.settingsMenu = { [weak controller] in controller?.cardSettingsMenu() }
         recorder?.observe(modelManager: modelManager, controller: controller)
         return controller
     }

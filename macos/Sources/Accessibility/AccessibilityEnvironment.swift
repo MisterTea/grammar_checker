@@ -37,6 +37,7 @@ protocol AccessibilityEnvironment: AnyObject {
     /// The frontmost application, or nil when there is none or it is this app.
     var frontmostApplication: pid_t? { get }
     var observedApplication: pid_t? { get }
+    func bundleIdentifier(of application: pid_t) -> String?
     func focusedField(of application: pid_t) -> TextFieldElement?
     func start(onEvent: @escaping (AccessibilityEvent) -> Void)
     func stop()
@@ -58,6 +59,10 @@ final class SystemAccessibilityEnvironment: AccessibilityEnvironment {
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier
         else { return nil }
         return app.processIdentifier
+    }
+
+    func bundleIdentifier(of application: pid_t) -> String? {
+        NSRunningApplication(processIdentifier: application)?.bundleIdentifier
     }
 
     func focusedField(of application: pid_t) -> TextFieldElement? {

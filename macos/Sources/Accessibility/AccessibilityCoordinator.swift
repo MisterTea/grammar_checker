@@ -40,6 +40,8 @@ final class AccessibilityCoordinator {
     private let overlay: SuggestionOverlay
     private let environment: AccessibilityEnvironment
     private let timing: Timing
+    private let disabledApplications: DisabledApplications
+    private var disabledObserver: NSObjectProtocol?
     private lazy var engine = SuggestionEngine(modelManager: modelManager)
     private var focusedElement: TextFieldElement?
     private var pollTimer: Timer?
@@ -66,17 +68,26 @@ final class AccessibilityCoordinator {
         modelManager: ModelManager,
         overlay: SuggestionOverlay,
         environment: AccessibilityEnvironment? = nil,
+        disabledApplications: DisabledApplications? = nil,
         timing: Timing = Timing()
     ) {
         self.modelManager = modelManager
         self.overlay = overlay
         self.environment = environment ?? SystemAccessibilityEnvironment()
+        self.disabledApplications = disabledApplications ?? DisabledApplications()
         self.timing = timing
     }
 
     func start() {
         guard !running else { return }
         running = true
+        disabledObserver = NotificationCenter.default.addObserver(
+            forName: .disabledApplicationsDidChange,
+            object: disabledApplications,
+            queue: nil
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.frontmostApplicationChanged() }
+        }
         diagnose("started; accessibilityTrusted=\(environment.isTrusted)")
         environment.start { [weak self] event in self?.accessibilityEventReceived(event) }
         pollTimer = Timer.scheduledTimer(withTimeInterval: timing.pollInterval, repeats: true) { [weak self] _ in
@@ -87,6 +98,8 @@ final class AccessibilityCoordinator {
 
     func stop() {
         running = false
+        if let disabledObserver { NotificationCenter.default.removeObserver(disabledObserver) }
+        disabledObserver = nil
         checkTask?.cancel()
         checkTask = nil
         pollTimer?.invalidate()
@@ -174,6 +187,12 @@ final class AccessibilityCoordinator {
         }
         guard let pid = environment.frontmostApplication else {
             overlay.clear()
+            return
+        }
+        if disabledApplications.contains(environment.bundleIdentifier(of: pid)) {
+            diagnose("checking is turned off for this application")
+            checkTask?.cancel()
+            resetFocusedElement()
             return
         }
         if environment.observedApplication != pid {

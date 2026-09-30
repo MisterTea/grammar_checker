@@ -637,6 +637,47 @@ let scenarios: [Scenario] = [
         try h.waitForUnderlines(["She go", "teh", "due to the fact that"])
     },
 
+    Scenario("turning_an_app_off_from_the_card_gear") { h in
+        try h.launchChecker(script: Script(rules: sheGoRules))
+        try h.focus("singleLineField", text: sheGo)
+        try h.waitForUnderlines(["She go", "teh", "due to the fact that"])
+
+        click(try h.underline("She go").center)
+        let gear = try waitFor("the card's gear", timeout: 5) { () -> AXUIElement? in
+            guard let app = try? h.checkerApp() else { return nil }
+            return find(app) {
+                role($0) == kAXButtonRole as String
+                    && attribute($0, kAXDescriptionAttribute) as? String == "Settings"
+            }
+        }
+        guard let gearFrame = frame(gear) else { throw Failure("The gear has no frame") }
+        usleep(300_000)
+        click(CGPoint(x: gearFrame.midX, y: gearFrame.midY))
+        let turnOff = try waitFor("the gear menu", timeout: 5) { () -> AXUIElement? in
+            guard let app = try? h.checkerApp() else { return nil }
+            return find(app) {
+                role($0) == kAXMenuItemRole as String && (title($0)?.hasPrefix("Turn Off in ") ?? false)
+            }
+        }
+        AXUIElementPerformAction(turnOff, kAXPressAction as CFString)
+        try h.waitForUnderlines([])
+        let checks = h.requests.count
+        try h.activateFixture()
+        try h.setText("singleLineField", sheGo + " More.")
+        pause(2.5)
+        try expect(h.requests.count == checks, "Text was checked in a turned-off app")
+
+        try h.pressMenuItem("Settings…")
+        let turnOn = try waitFor("the app in the settings list", timeout: 5) { () -> AXUIElement? in
+            guard let app = try? h.checkerApp() else { return nil }
+            return find(app) { role($0) == kAXButtonRole as String && title($0) == "Turn On" }
+        }
+        AXUIElementPerformAction(turnOn, kAXPressAction as CFString)
+        try h.activateFixture()
+        try h.waitForCheck(of: "More.")
+        try h.waitForUnderlines(["She go", "teh", "due to the fact that"])
+    },
+
     Scenario("failed_check_recovers_on_the_next_edit") { h in
         try h.launchChecker(script: Script(rules: [.init(contains: "She go", error: "scripted failure")]))
         try h.focus("singleLineField", text: sheGo)

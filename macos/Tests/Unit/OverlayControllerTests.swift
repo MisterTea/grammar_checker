@@ -67,6 +67,40 @@ final class OverlayControllerTests: XCTestCase {
                        NSRect(x: 5, y: top - 40, width: 20, height: 30))
     }
 
+    private func gear() -> NSButton? {
+        func find(_ view: NSView) -> NSButton? {
+            if let button = view as? NSButton, button.accessibilityLabel() == "Settings" { return button }
+            return view.subviews.lazy.compactMap(find).first
+        }
+        return overlay.cardPanel?.contentView.flatMap(find)
+    }
+
+    func testGearOpensTheSettingsMenuAndKeepsAHoverCardOpen() throws {
+        overlay.pointerClicked(at: center(of: grammarRect))
+        XCTAssertNil(gear(), "No gear without a settings menu")
+        overlay.pointerClicked(at: NSPoint(x: -500, y: -500))
+
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Turn Off in Writer", action: nil, keyEquivalent: "")
+        overlay.settingsMenu = { menu }
+        var presented: [NSMenu] = []
+        var openWhilePresented = false
+        overlay.presentMenu = { [unowned self] menu, _ in
+            presented.append(menu)
+            openWhilePresented = self.overlay.menuOpen
+        }
+        overlay.pointerMoved(to: center(of: grammarRect))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertTrue(overlay.cardOpenedByHover)
+
+        try XCTUnwrap(gear()).performClick(nil)
+        XCTAssertTrue(presented.first === menu)
+        XCTAssertTrue(openWhilePresented)
+        XCTAssertFalse(overlay.menuOpen)
+        XCTAssertFalse(overlay.cardOpenedByHover, "Using the gear pins the card open")
+        XCTAssertNotNil(overlay.cardPanel)
+    }
+
     func testClickingAWordOpensItsCardAndAcceptAppliesIt() throws {
         overlay.pointerClicked(at: center(of: grammarRect))
         XCTAssertEqual(overlay.cardSuggestionID, grammar.id)

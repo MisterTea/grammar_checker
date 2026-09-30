@@ -32,6 +32,14 @@ struct AppEnvironment {
     }
     var openAccessibilitySettings: () -> Void = AccessibilitySettings.open
     var defaults: UserDefaults = .standard
+    /// The application being written in; this app is never frontmost for
+    /// long because its panels don't activate it.
+    var frontmostApplication: () -> TargetApplication? = {
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              app.processIdentifier != ProcessInfo.processInfo.processIdentifier
+        else { return nil }
+        return TargetApplication(app)
+    }
     var loginItem: LoginItem = SystemLoginItem()
     var trustPollInterval: TimeInterval = 2
     /// Shows a confirmation with `title`, `message`, and a destructive
@@ -58,6 +66,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     private let modelManager: ModelManager
     private let checking: CheckingService
     private let environment: AppEnvironment
+    let disabledApplications: DisabledApplications
     private var settingsWindow: NSWindow?
     private var observers: [NSObjectProtocol] = []
     private var trustMonitor: Timer?
@@ -66,17 +75,90 @@ final class AppController: NSObject, NSApplicationDelegate {
 
     private static let didRequestAccessibilityKey = "didRequestAccessibilityPermission"
 
-    init(modelManager: ModelManager, checking: CheckingService, environment: AppEnvironment? = nil) {
+    init(
+        modelManager: ModelManager,
+        checking: CheckingService,
+        environment: AppEnvironment? = nil,
+        disabledApplications: DisabledApplications? = nil
+    ) {
         self.modelManager = modelManager
         self.checking = checking
-        self.environment = environment ?? AppEnvironment()
+        let environment = environment ?? AppEnvironment()
+        self.environment = environment
+        self.disabledApplications = disabledApplications ?? DisabledApplications(defaults: environment.defaults)
         super.init()
     }
 
     convenience override init() {
         let modelManager = ModelManager()
-        let coordinator = AccessibilityCoordinator(modelManager: modelManager, overlay: OverlayController())
-        self.init(modelManager: modelManager, checking: coordinator)
+        let overlay = OverlayController()
+        let disabled = DisabledApplications()
+        let coordinator = AccessibilityCoordinator(
+            modelManager: modelManager,
+            overlay: overlay,
+            disabledApplications: disabled
+        )
+        self.init(modelManager: modelManager, checking: coordinator, disabledApplications: disabled)
+        overlay.settingsMenu = { [weak self] in self?.cardSettingsMenu() }
+    }
+
+    /// The menu behind the suggestion card's gear button.
+    func cardSettingsMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        if let target = environment.frontmostApplication() {
+            let off = NSMenuItem(
+                title: "Turn Off in \(target.name)",
+                action: #selector(disableApplication(_:)),
+                keyEquivalent: ""
+            )
+            off.target = self
+            off.representedObject = target
+            off.image = target.icon.map(Self.menuIcon)
+            menu.addItem(off)
+        }
+
+        let disabled = disabledApplications.all
+        if !disabled.isEmpty {
+            menu.addItem(.separator())
+            let header = NSMenuItem(title: "Turned Off In", action: nil, keyEquivalent: "")
+            header.isEnabled = false
+            menu.addItem(header)
+            for application in disabled {
+                let item = NSMenuItem(
+                    title: application.name,
+                    action: #selector(enableApplication(_:)),
+                    keyEquivalent: ""
+                )
+                item.target = self
+                item.representedObject = application.bundleID
+                item.image = application.icon.map(Self.menuIcon)
+                item.toolTip = "Turn GrammarChecker back on in \(application.name)"
+                menu.addItem(item)
+            }
+        }
+
+        menu.addItem(.separator())
+        let settings = NSMenuItem(title: "Settings…", action: #selector(showSettings), keyEquivalent: "")
+        settings.target = self
+        menu.addItem(settings)
+        return menu
+    }
+
+    private static func menuIcon(_ icon: NSImage) -> NSImage {
+        let copy = icon.copy() as! NSImage
+        copy.size = NSSize(width: 16, height: 16)
+        return copy
+    }
+
+    @objc func disableApplication(_ sender: NSMenuItem) {
+        guard let target = sender.representedObject as? TargetApplication else { return }
+        disabledApplications.disable(target)
+    }
+
+    @objc func enableApplication(_ sender: NSMenuItem) {
+        guard let bundleID = sender.representedObject as? String else { return }
+        disabledApplications.enable(bundleID)
     }
 
     var menu: NSMenu? { statusItem.menu }
@@ -241,12 +323,13 @@ final class AppController: NSObject, NSApplicationDelegate {
         if settingsWindow == nil {
             let controller = SettingsViewController(
                 modelManager: modelManager,
+                disabledApplications: disabledApplications,
                 openAccessibilitySettings: environment.openAccessibilitySettings
             )
             let window = NSWindow(contentViewController: controller)
             window.title = "GrammarChecker Settings"
             window.styleMask = [.titled, .closable]
-            window.setContentSize(NSSize(width: 520, height: 360))
+            window.setContentSize(NSSize(width: 520, height: 500))
             window.isReleasedWhenClosed = false
             settingsWindow = window
         }
@@ -299,6 +382,10 @@ final class AppController: NSObject, NSApplicationDelegate {
     }
 }
 
+private final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
+}
+
 enum AccessibilitySettings {
     static func open() {
         let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
@@ -309,13 +396,23 @@ enum AccessibilitySettings {
 @MainActor
 final class SettingsViewController: NSViewController {
     private let modelManager: ModelManager
+    private let disabledApplications: DisabledApplications
     private let openAccessibilitySettings: () -> Void
     let stateLabel = NSTextField(labelWithString: "")
     let progress = NSProgressIndicator()
+    private let disabledList = NSStackView()
+    /// Bundle identifiers of the listed applications, in display order.
+    private(set) var listedApplications: [String] = []
     private var observer: NSObjectProtocol?
+    private var disabledObserver: NSObjectProtocol?
 
-    init(modelManager: ModelManager, openAccessibilitySettings: @escaping () -> Void = AccessibilitySettings.open) {
+    init(
+        modelManager: ModelManager,
+        disabledApplications: DisabledApplications? = nil,
+        openAccessibilitySettings: @escaping () -> Void = AccessibilitySettings.open
+    ) {
         self.modelManager = modelManager
+        self.disabledApplications = disabledApplications ?? DisabledApplications()
         self.openAccessibilitySettings = openAccessibilitySettings
         super.init(nibName: nil, bundle: nil)
     }
@@ -339,10 +436,35 @@ final class SettingsViewController: NSViewController {
         controls.orientation = .horizontal
         controls.spacing = 8
 
-        let stack = NSStackView(views: [title, detail, stateLabel, progress, controls])
+        let disabledTitle = NSTextField(labelWithString: "Turned Off In")
+        disabledTitle.font = .systemFont(ofSize: 13, weight: .semibold)
+        let disabledDetail = NSTextField(wrappingLabelWithString:
+            "GrammarChecker doesn't check writing in these apps. To add one, click the gear on a suggestion."
+        )
+        disabledDetail.textColor = .secondaryLabelColor
+        disabledList.orientation = .vertical
+        disabledList.alignment = .leading
+        disabledList.spacing = 0
+        disabledList.edgeInsets = NSEdgeInsets(top: 4, left: 0, bottom: 4, right: 0)
+        disabledList.translatesAutoresizingMaskIntoConstraints = false
+        let document = FlippedView()
+        document.translatesAutoresizingMaskIntoConstraints = false
+        document.addSubview(disabledList)
+        let scroll = NSScrollView()
+        scroll.documentView = document
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.borderType = .bezelBorder
+        scroll.drawsBackground = true
+        scroll.backgroundColor = .controlBackgroundColor
+
+        let stack = NSStackView(views: [title, detail, stateLabel, progress, controls, disabledTitle, disabledDetail, scroll])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 14
+        stack.setCustomSpacing(28, after: controls)
+        stack.setCustomSpacing(4, after: disabledTitle)
+        stack.setCustomSpacing(10, after: disabledDetail)
         stack.translatesAutoresizingMaskIntoConstraints = false
 
         let container = NSView()
@@ -351,19 +473,77 @@ final class SettingsViewController: NSViewController {
             stack.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 24),
             stack.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -24),
             stack.topAnchor.constraint(equalTo: container.topAnchor, constant: 24),
-            progress.widthAnchor.constraint(equalTo: stack.widthAnchor)
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor, constant: -24),
+            progress.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            scroll.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            scroll.heightAnchor.constraint(equalToConstant: 150),
+            document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
+            document.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
+            document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
+            disabledList.leadingAnchor.constraint(equalTo: document.leadingAnchor),
+            disabledList.trailingAnchor.constraint(equalTo: document.trailingAnchor),
+            disabledList.topAnchor.constraint(equalTo: document.topAnchor),
+            disabledList.bottomAnchor.constraint(equalTo: document.bottomAnchor)
         ])
         view = container
         update()
+        updateDisabledList()
         observer = NotificationCenter.default.addObserver(
             forName: .modelStateDidChange,
             object: modelManager,
             queue: .main
         ) { [weak self] _ in Task { @MainActor in self?.update() } }
+        disabledObserver = NotificationCenter.default.addObserver(
+            forName: .disabledApplicationsDidChange,
+            object: disabledApplications,
+            queue: nil
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.updateDisabledList() } }
     }
 
     deinit {
         if let observer { NotificationCenter.default.removeObserver(observer) }
+        if let disabledObserver { NotificationCenter.default.removeObserver(disabledObserver) }
+    }
+
+    private func updateDisabledList() {
+        disabledList.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let applications = disabledApplications.all
+        listedApplications = applications.map(\.bundleID)
+        if applications.isEmpty {
+            let empty = NSTextField(labelWithString: "GrammarChecker is on in every app.")
+            empty.textColor = .secondaryLabelColor
+            addRow([empty])
+        }
+        for application in applications {
+            let icon = NSImageView(image: application.icon ?? NSImage(
+                systemSymbolName: "app", accessibilityDescription: nil
+            ) ?? NSImage())
+            NSLayoutConstraint.activate([
+                icon.widthAnchor.constraint(equalToConstant: 20),
+                icon.heightAnchor.constraint(equalToConstant: 20)
+            ])
+            let name = NSTextField(labelWithString: application.name)
+            let spacer = NSView()
+            spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            let turnOn = NSButton(title: "Turn On", target: self, action: #selector(turnOn(_:)))
+            turnOn.controlSize = .small
+            turnOn.identifier = NSUserInterfaceItemIdentifier(application.bundleID)
+            addRow([icon, name, spacer, turnOn])
+        }
+    }
+
+    private func addRow(_ views: [NSView]) {
+        let row = NSStackView(views: views)
+        row.orientation = .horizontal
+        row.spacing = 8
+        row.edgeInsets = NSEdgeInsets(top: 4, left: 10, bottom: 4, right: 10)
+        disabledList.addArrangedSubview(row)
+        row.widthAnchor.constraint(equalTo: disabledList.widthAnchor).isActive = true
+    }
+
+    @objc func turnOn(_ sender: NSButton) {
+        guard let bundleID = sender.identifier?.rawValue else { return }
+        disabledApplications.enable(bundleID)
     }
 
     @objc func openAccessibility() {

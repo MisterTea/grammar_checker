@@ -41,6 +41,7 @@ final class AppControllerTests: XCTestCase {
     private var confirmAnswer = false
     private var confirmations: [String] = []
     private var errors: [String] = []
+    private var frontmost: TargetApplication?
 
     override func setUp() async throws {
         runtime = ClosureRuntime()
@@ -62,6 +63,7 @@ final class AppControllerTests: XCTestCase {
         environment.requestTrust = { [unowned self] in self.trustRequests += 1 }
         environment.openAccessibilitySettings = { [unowned self] in self.settingsOpened += 1 }
         environment.defaults = defaults
+        environment.frontmostApplication = { [unowned self] in self.frontmost }
         environment.loginItem = loginItem
         environment.trustPollInterval = 3_600
         environment.confirm = { [unowned self] title, _, _ in
@@ -235,6 +237,53 @@ final class AppControllerTests: XCTestCase {
         controller.showSettings()
         XCTAssertTrue(controller.settingsViewController === settings, "The window is reused")
         settings.view.window?.close()
+    }
+
+    func testCardSettingsMenuTurnsApplicationsOffAndOn() throws {
+        frontmost = TargetApplication(bundleID: "com.hnc.Discord", name: "Discord")
+        let controller = launch()
+        func titles() -> [String] { controller.cardSettingsMenu().items.map(\.title) }
+        func item(_ title: String) throws -> NSMenuItem {
+            try XCTUnwrap(controller.cardSettingsMenu().items.first { $0.title == title }, title)
+        }
+        XCTAssertEqual(titles(), ["Turn Off in Discord", "", "Settings…"])
+
+        let off = try item("Turn Off in Discord")
+        _ = (off.target as? NSObject)?.perform(off.action, with: off)
+        frontmost = TargetApplication(bundleID: "com.apple.mail", name: "Mail")
+        XCTAssertEqual(titles(), ["Turn Off in Mail", "", "Turned Off In", "Discord", "", "Settings…"])
+        XCTAssertFalse(try item("Turned Off In").isEnabled)
+        XCTAssertEqual(controller.disabledApplications.all.map(\.bundleID), ["com.hnc.Discord"])
+
+        let settingsItem = try item("Settings…")
+        _ = (settingsItem.target as? NSObject)?.perform(settingsItem.action, with: settingsItem)
+        let settings = try XCTUnwrap(controller.settingsViewController as? SettingsViewController)
+        XCTAssertEqual(settings.listedApplications, ["com.hnc.Discord"])
+
+        let on = try item("Discord")
+        _ = (on.target as? NSObject)?.perform(on.action, with: on)
+        XCTAssertTrue(controller.disabledApplications.all.isEmpty)
+        XCTAssertEqual(settings.listedApplications, [], "The settings list follows the change")
+        frontmost = nil
+        XCTAssertEqual(titles(), ["", "Settings…"])
+        settings.view.window?.close()
+    }
+
+    func testSettingsListTurnsApplicationsBackOn() throws {
+        let store = DisabledApplications(defaults: defaults)
+        store.disable(TargetApplication(bundleID: "com.b", name: "Beta"))
+        store.disable(TargetApplication(bundleID: "com.a", name: "Alpha"))
+        let settings = SettingsViewController(modelManager: manager, disabledApplications: store)
+        _ = settings.view
+        XCTAssertEqual(settings.listedApplications, ["com.a", "com.b"])
+
+        func buttons(_ view: NSView) -> [NSButton] {
+            ((view as? NSButton).map { [$0] } ?? []) + view.subviews.flatMap(buttons)
+        }
+        let turnOn = try XCTUnwrap(buttons(settings.view).first { $0.identifier?.rawValue == "com.b" })
+        turnOn.performClick(nil)
+        XCTAssertEqual(settings.listedApplications, ["com.a"])
+        XCTAssertEqual(store.all.map(\.name), ["Alpha"])
     }
 
     func testSettingsRetryDownloadsAgain() async throws {
