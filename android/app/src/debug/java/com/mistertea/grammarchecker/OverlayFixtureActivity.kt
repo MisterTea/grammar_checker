@@ -9,6 +9,9 @@ import android.widget.LinearLayout
 class OverlayFixtureActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // CI emulators boot to the lock screen.
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             // Below the overlay bubble, which sits near the top.

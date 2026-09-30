@@ -50,11 +50,13 @@ class OverlaySystemTest {
         shell("settings put secure accessibility_enabled 1")
         waitFor("the service to connect") { GrammarOverlayAccessibilityService.connected != null }
 
+        device.wakeUp()
+        shell("wm dismiss-keyguard")
         context.startActivity(
             Intent(context, OverlayFixtureActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         )
-        assertNotNull("No fixture", device.wait(Until.findObject(By.hint(OverlayFixtureActivity.FIRST_HINT)), 10_000))
+        assertNotNull("No fixture", device.wait(Until.findObject(By.hint(OverlayFixtureActivity.FIRST_HINT)), 30_000))
     }
 
     @After

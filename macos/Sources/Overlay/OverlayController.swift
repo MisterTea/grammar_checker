@@ -211,14 +211,21 @@ final class OverlayController: SuggestionOverlay {
             }
         )
         let anchor = hotspot.underline
+        let size = controller.view.fittingSize
+        var origin = NSPoint(x: anchor.minX, y: anchor.minY - size.height - 6)
+        if let screen = NSScreen.screens.first(where: { $0.frame.intersects(anchor) }) {
+            let visible = screen.visibleFrame
+            if origin.y < visible.minY { origin.y = anchor.maxY + 22 }
+            origin.x = min(max(origin.x, visible.minX + 4), visible.maxX - size.width - 4)
+        }
         let panel = CardPanel(
-            contentRect: NSRect(x: anchor.minX, y: anchor.minY - 154, width: 360, height: 146),
-            styleMask: [.titled, .nonactivatingPanel, .fullSizeContentView],
+            contentRect: NSRect(origin: origin, size: size),
+            styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
-        panel.titleVisibility = .hidden
-        panel.titlebarAppearsTransparent = true
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
         panel.level = .statusBar
         panel.hasShadow = true
         panel.hidesOnDeactivate = false
@@ -295,7 +302,46 @@ private final class UnderlineView: NSView {
 
 /// Buttons in a non-activating panel otherwise spend the first click making
 /// the panel key instead of performing their action.
+/// Drawn by hand because the card's panel is never key, and AppKit renders
+/// buttons in inactive windows without their accent color.
 private final class FirstMouseButton: NSButton {
+    private let isPrimary: Bool
+
+    init(title: String, isPrimary: Bool, target: AnyObject, action: Selector) {
+        self.isPrimary = isPrimary
+        super.init(frame: .zero)
+        self.title = title
+        self.target = target
+        self.action = action
+        isBordered = false
+        wantsLayer = true
+        layer?.cornerRadius = 7
+        attributedTitle = NSAttributedString(string: title, attributes: [
+            .font: NSFont.systemFont(ofSize: 13, weight: isPrimary ? .semibold : .regular),
+            .foregroundColor: isPrimary ? NSColor.white : NSColor.labelColor
+        ])
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override var intrinsicContentSize: NSSize {
+        let size = super.intrinsicContentSize
+        return NSSize(width: max(76, size.width + 28), height: 28)
+    }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let base: NSColor = isPrimary
+                ? .controlAccentColor
+                : isDark ? NSColor(white: 1, alpha: 0.16) : NSColor(white: 0, alpha: 0.07)
+            let color = isHighlighted ? base.blended(withFraction: 0.2, of: .black) ?? base : base
+            layer?.backgroundColor = color.cgColor
+        }
+    }
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
@@ -313,26 +359,95 @@ private final class SuggestionCardController: NSViewController {
 
     required init?(coder: NSCoder) { nil }
 
-    override func loadView() {
-        let category = NSTextField(labelWithString: suggestion.category.rawValue.capitalized)
-        category.textColor = suggestion.category.isCorrection ? .systemRed : .systemOrange
-        category.font = .systemFont(ofSize: 12, weight: .semibold)
-        let replacement = NSTextField(wrappingLabelWithString: "\(suggestion.source)  →  \(suggestion.replacement)")
-        replacement.font = .systemFont(ofSize: 14, weight: .medium)
-        let rationale = NSTextField(wrappingLabelWithString: suggestion.rationale)
-        rationale.textColor = .secondaryLabelColor
-        let accept = FirstMouseButton(title: "Accept", target: self, action: #selector(acceptSuggestion))
-        accept.bezelColor = .controlAccentColor
-        let dismiss = FirstMouseButton(title: "Dismiss", target: self, action: #selector(dismissSuggestion))
-        let buttons = NSStackView(views: [accept, dismiss])
-        buttons.orientation = .horizontal
+    static let width: CGFloat = 340
+    private static let padding: CGFloat = 18
 
-        let stack = NSStackView(views: [category, replacement, rationale, buttons])
+    override func loadView() {
+        let tint: NSColor = suggestion.category.isCorrection ? .systemRed : .systemOrange
+        let textWidth = Self.width - 2 * Self.padding
+
+        let dot = NSView()
+        dot.wantsLayer = true
+        dot.layer?.backgroundColor = tint.cgColor
+        dot.layer?.cornerRadius = 4
+        NSLayoutConstraint.activate([
+            dot.widthAnchor.constraint(equalToConstant: 8),
+            dot.heightAnchor.constraint(equalToConstant: 8)
+        ])
+        let category = NSTextField(labelWithString: suggestion.category.rawValue.capitalized)
+        category.textColor = tint
+        category.font = .systemFont(ofSize: 12, weight: .semibold)
+        let header = NSStackView(views: [dot, category])
+        header.orientation = .horizontal
+        header.alignment = .centerY
+        header.spacing = 6
+
+        let replacement = NSTextField(wrappingLabelWithString: "")
+        replacement.attributedStringValue = changeText()
+        replacement.preferredMaxLayoutWidth = textWidth
+        let rationale = NSTextField(wrappingLabelWithString: suggestion.rationale)
+        rationale.font = .systemFont(ofSize: 12)
+        rationale.textColor = .secondaryLabelColor
+        rationale.preferredMaxLayoutWidth = textWidth
+
+        let dismiss = FirstMouseButton(title: "Dismiss", isPrimary: false, target: self, action: #selector(dismissSuggestion))
+        let accept = FirstMouseButton(title: "Accept", isPrimary: true, target: self, action: #selector(acceptSuggestion))
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let buttons = NSStackView(views: [spacer, dismiss, accept])
+        buttons.orientation = .horizontal
+        buttons.spacing = 8
+
+        let stack = NSStackView(views: [header, replacement, rationale, buttons])
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 8
-        stack.edgeInsets = NSEdgeInsets(top: 14, left: 14, bottom: 12, right: 14)
-        view = stack
+        stack.spacing = 6
+        stack.setCustomSpacing(10, after: header)
+        stack.setCustomSpacing(16, after: rationale)
+        stack.edgeInsets = NSEdgeInsets(
+            top: Self.padding, left: Self.padding, bottom: Self.padding, right: Self.padding
+        )
+        stack.translatesAutoresizingMaskIntoConstraints = false
+
+        let background = NSVisualEffectView()
+        background.material = .popover
+        background.state = .active
+        background.wantsLayer = true
+        background.layer?.cornerRadius = 12
+        background.layer?.masksToBounds = true
+        background.layer?.borderWidth = 0.5
+        background.layer?.borderColor = NSColor.separatorColor.cgColor
+        background.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: background.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: background.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: background.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: background.bottomAnchor),
+            stack.widthAnchor.constraint(equalToConstant: Self.width),
+            buttons.widthAnchor.constraint(equalToConstant: textWidth),
+            replacement.widthAnchor.constraint(lessThanOrEqualToConstant: textWidth),
+            rationale.widthAnchor.constraint(lessThanOrEqualToConstant: textWidth)
+        ])
+        view = background
+    }
+
+    /// The source struck through, then the replacement.
+    private func changeText() -> NSAttributedString {
+        let font = NSFont.systemFont(ofSize: 14, weight: .medium)
+        let text = NSMutableAttributedString(string: suggestion.source, attributes: [
+            .font: font,
+            .foregroundColor: NSColor.secondaryLabelColor,
+            .strikethroughStyle: NSUnderlineStyle.single.rawValue
+        ])
+        text.append(NSAttributedString(string: "  →  ", attributes: [
+            .font: font,
+            .foregroundColor: NSColor.tertiaryLabelColor
+        ]))
+        text.append(NSAttributedString(string: suggestion.replacement, attributes: [
+            .font: NSFont.systemFont(ofSize: 14, weight: .semibold),
+            .foregroundColor: NSColor.labelColor
+        ]))
+        return text
     }
 
     @objc private func acceptSuggestion() { onAccept() }
