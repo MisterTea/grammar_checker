@@ -63,6 +63,9 @@ final class KeyboardSession {
     private var recheckRequested = false
     /// True while Apply rewrites the field, whose intermediate states are not edits.
     private(set) var isApplying = false
+    /// The text Apply last inserted, standing in for the field while the
+    /// proxy's context reads empty afterwards. Cleared once the field reads again.
+    private var appliedText: String?
 
     init(checker: GrammarChecking, document: TextDocument, timing: Timing = Timing()) {
         self.checker = checker
@@ -87,7 +90,8 @@ final class KeyboardSession {
 
     func textDidChange() {
         guard !isApplying else { return }
-        if let input = currentFieldText(), let current = offered, current.text != input {
+        if currentFieldText() != nil { appliedText = nil }
+        if let input = fieldText(), let current = offered, current.text != input {
             offered = current.carried(to: input)
             showOffered(status: "Waiting...")
         }
@@ -133,7 +137,7 @@ final class KeyboardSession {
     }
 
     private func checkCurrentText(force: Bool) {
-        guard let input = currentFieldText() else {
+        guard let input = fieldText() else {
             Self.log.notice("field reads empty; collapsing")
             collapse()
             return
@@ -154,7 +158,7 @@ final class KeyboardSession {
                     self.offer(corrections, status: "Checking style...")
                 }
                 self.offer(result, status: "Suggestion")
-                if self.currentFieldText() != input { self.recheckRequested = true }
+                if self.fieldText() != input { self.recheckRequested = true }
             } catch {
                 self.display.status = "Error: \(error.localizedDescription)"
             }
@@ -172,7 +176,7 @@ final class KeyboardSession {
     /// Adds `result`'s edits that the user hasn't since changed or dismissed
     /// to those already offered for the field's current text.
     private func offer(_ result: SuggestionResult, status: String) {
-        guard let latest = currentFieldText() else { return }
+        guard let latest = fieldText() else { return }
         var state = (offered ?? OfferedEdits(text: result.text)).carried(to: latest)
         let fresh = EditCarryover.carry((try? result.edits()) ?? [], from: result.text, to: latest)
             .filter { !state.dismissed.contains($0) }
@@ -193,9 +197,14 @@ final class KeyboardSession {
     }
 
     private func replaceFieldText(with suggestion: String) async {
-        guard currentFieldText() != nil else {
-            Self.log.notice("apply skipped: field reads empty")
-            return
+        if currentFieldText() == nil {
+            guard let applied = appliedText else {
+                Self.log.notice("apply skipped: field reads empty")
+                return
+            }
+            // The cursor is still at the end of the previous Apply's text.
+            for _ in 0..<applied.count { document.deleteBackward() }
+            try? await Task.sleep(for: timing.clearRoundDelay)
         }
 
         // The proxy only exposes a window of context that can lag behind the
@@ -211,9 +220,10 @@ final class KeyboardSession {
             try? await Task.sleep(for: timing.clearRoundDelay)
         }
         document.insertText(suggestion)
+        appliedText = suggestion
         // The context can read as empty until the host app catches up.
         var waits = 0
-        while currentFieldText() == nil, waits < 100 {
+        while currentFieldText() == nil, waits < 20 {
             waits += 1
             try? await Task.sleep(for: timing.clearRoundDelay)
         }
@@ -224,6 +234,10 @@ final class KeyboardSession {
     }
 
     private static let log = Logger(subsystem: "com.mistertea.grammarchecker", category: "keyboard")
+
+    private func fieldText() -> String? {
+        currentFieldText() ?? appliedText
+    }
 
     func currentFieldText() -> String? {
         let before = document.documentContextBeforeInput ?? ""

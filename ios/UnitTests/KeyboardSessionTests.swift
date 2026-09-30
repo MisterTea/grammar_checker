@@ -130,6 +130,25 @@ final class KeyboardSessionTests: XCTestCase {
         XCTAssertEqual(session.display.status, "No changes")
     }
 
+    func testApplyAndRecheckWorkWhileTheProxyStaysEmptyAfterApply() async {
+        document.replaceAll("I recieve teh mail.")
+        checker.corrections = { text in
+            text.contains("teh") ? [EditSpec(source: "teh", replacement: "the")]
+                : text.contains("recieve") ? [EditSpec(source: "recieve", replacement: "receive")] : []
+        }
+        session.checkTapped()
+        await settle()
+        document.emptyReadsAfterInsert = 10_000
+        session.applyTapped()
+        await settle()
+        XCTAssertEqual(document.text, "I recieve the mail.")
+        XCTAssertEqual(session.display.suggestion, "I receive the mail.")
+        session.applyTapped()
+        await settle()
+        XCTAssertEqual(document.text, "I receive the mail.")
+        XCTAssertEqual(session.display.status, "No changes")
+    }
+
     func testRecheckAfterApplyOffersAFixThePreviousCheckMissed() async {
         document.replaceAll("I recieve teh mail.")
         checker.corrections = { text in
