@@ -117,6 +117,19 @@ final class KeyboardSessionTests: XCTestCase {
         XCTAssertEqual(session.display.status, "No changes", "An empty-looking field right after the insert isn't a cleared field")
     }
 
+    func testAStaleEmptyReadAfterApplyDoesNotResetTheKeyboard() async {
+        session.checkTapped()
+        await settle()
+        session.applyTapped()
+        await session.applyTask?.value
+        document.readEmptyOnce()
+        session.textDidChange()
+        XCTAssertEqual(session.display.status, "Waiting...")
+        await settle()
+        XCTAssertEqual(checker.checked.last, "She goes to the store because it rained.")
+        XCTAssertEqual(session.display.status, "No changes")
+    }
+
     func testRecheckAfterApplyOffersAFixThePreviousCheckMissed() async {
         document.replaceAll("I recieve teh mail.")
         checker.corrections = { text in
@@ -207,11 +220,13 @@ final class KeyboardSessionTests: XCTestCase {
         XCTAssertEqual(session.display.status, "Error: boom")
     }
 
-    func testAnEmptyFieldCollapsesTheKeyboard() async {
+    func testAnEmptyFieldCollapsesTheKeyboardAfterTheDebounce() async {
         session.checkTapped()
         await settle()
         document.replaceAll("   ")
         session.textDidChange()
+        XCTAssertEqual(session.display.status, "Waiting...")
+        await session.pendingCheck?.value
         XCTAssertEqual(session.display, .init(status: "Idle"))
         XCTAssertNil(session.offered)
         session.checkTapped()

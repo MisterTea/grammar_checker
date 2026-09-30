@@ -121,11 +121,8 @@ final class KeyboardSession {
 
     private func scheduleAutoCheck() {
         pendingCheck?.cancel()
-        guard currentFieldText() != nil else {
-            Self.log.notice("field reads empty; collapsing")
-            collapse()
-            return
-        }
+        // An empty read can be a stale notification from Apply's clearing,
+        // so the debounced check decides whether the field was emptied.
         display.status = "Waiting..."
         let delay = timing.debounce
         pendingCheck = Task { [weak self] in
@@ -137,6 +134,7 @@ final class KeyboardSession {
 
     private func checkCurrentText(force: Bool) {
         guard let input = currentFieldText() else {
+            Self.log.notice("field reads empty; collapsing")
             collapse()
             return
         }

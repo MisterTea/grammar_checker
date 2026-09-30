@@ -136,6 +136,9 @@ final class FakeDocument: TextDocument {
     var emptyReadsAfterInsert = 0
     private var staleReads = 0
 
+    /// Makes the next read of the context see an empty field.
+    func readEmptyOnce() { staleReads = 1 }
+
     private func consumeStaleRead() -> Bool {
         guard staleReads > 0 else { return false }
         staleReads -= 1
