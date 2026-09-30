@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// The parts of `UITextDocumentProxy` the keyboard uses. The proxy only
 /// exposes a window of context around the cursor.
@@ -71,6 +72,7 @@ final class KeyboardSession {
 
     /// Loads the model in the background; the status reports the outcome.
     func start() {
+        Self.log.notice("keyboard session started")
         display.status = "Preparing Gemma 4 E2B..."
         Task {
             do {
@@ -120,6 +122,7 @@ final class KeyboardSession {
     private func scheduleAutoCheck() {
         pendingCheck?.cancel()
         guard currentFieldText() != nil else {
+            Self.log.notice("field reads empty; collapsing")
             collapse()
             return
         }
@@ -192,7 +195,10 @@ final class KeyboardSession {
     }
 
     private func replaceFieldText(with suggestion: String) async {
-        guard currentFieldText() != nil else { return }
+        guard currentFieldText() != nil else {
+            Self.log.notice("apply skipped: field reads empty")
+            return
+        }
 
         // The proxy only exposes a window of context that can lag behind the
         // field, so clear it in rounds until nothing is left on either side.
@@ -209,11 +215,17 @@ final class KeyboardSession {
         document.insertText(suggestion)
         // The context can read as empty until the host app catches up.
         var waits = 0
-        while currentFieldText() == nil, waits < 30 {
+        while currentFieldText() == nil, waits < 100 {
             waits += 1
             try? await Task.sleep(for: timing.clearRoundDelay)
         }
+        Self.log.notice("""
+            apply inserted \(suggestion.count) characters; field reads \
+            \(self.currentFieldText()?.count ?? -1, privacy: .public) after \(waits, privacy: .public) waits
+            """)
     }
+
+    private static let log = Logger(subsystem: "com.mistertea.grammarchecker", category: "keyboard")
 
     func currentFieldText() -> String? {
         let before = document.documentContextBeforeInput ?? ""

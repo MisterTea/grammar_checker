@@ -101,6 +101,17 @@ jobs:
         run: ios/scripts/bootstrap_llama.sh
       - name: Unit and UI tests
         run: ios/scripts/run_tests.sh
+      - name: Collect simulator logs
+        if: failure()
+        run: |
+          xcrun simctl spawn booted log show --last 2h --style compact \
+            --predicate 'subsystem == "com.mistertea.grammarchecker" OR process == "GrammarKeyboard"' \
+            > ios/build/simulator.log || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ios-simulator-log
+          path: ios/build/simulator.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
