@@ -3,7 +3,6 @@ import UIKit
 
 struct ContentView: View {
     @ObservedObject var model: CheckerModel
-    @FocusState private var inputFocused: Bool
 
     var body: some View {
         NavigationStack {
@@ -30,9 +29,7 @@ struct ContentView: View {
 
                     Text("Input")
                         .font(.headline)
-                    TextEditor(text: $model.inputText)
-                        .accessibilityIdentifier("inputText")
-                        .focused($inputFocused)
+                    InputTextView(text: $model.inputText)
                         .frame(minHeight: 140)
                         .overlay {
                             RoundedRectangle(cornerRadius: 8)
@@ -40,7 +37,9 @@ struct ContentView: View {
                         }
 
                     Button(model.isChecking ? "Checking..." : "Check Grammar") {
-                        inputFocused = false
+                        UIApplication.shared.sendAction(
+                            #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil
+                        )
                         model.check()
                     }
                     .buttonStyle(.borderedProminent)

@@ -23,6 +23,7 @@
 		918E563413ABD6788CC0B22E /* KeyboardPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96D2166DAB7F8413A81E456B /* KeyboardPanelView.swift */; };
 		9261689D65512F91B07F8F44 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42257AA700B0A0705565B1CD /* KeyboardViewController.swift */; };
 		AB191806E13D90E1F096A559 /* KeyboardSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9772D5CEDECC90874C26F02 /* KeyboardSessionTests.swift */; };
+		ABCFB358B0ADEE819234B8D6 /* InputTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD9BC6D75F3B45CA1780CF20 /* InputTextView.swift */; };
 		B5ACABD6664F7833C197FC09 /* ScriptedUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D6D4F3324A5026A784C4784 /* ScriptedUITests.swift */; };
 		B5C692365FB4D209C297AC2B /* GemmaGrammarChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B17E013DE4A2C27B87F2717F /* GemmaGrammarChecker.swift */; };
 		BE7CCC22AD6351F9FA580EB8 /* GrammarPrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0E2C9A11DA6389B23B9EEC2 /* GrammarPrompt.swift */; };
@@ -102,6 +103,7 @@
 		9D6D4F3324A5026A784C4784 /* ScriptedUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptedUITests.swift; sourceTree = "<group>"; };
 		A0E2C9A11DA6389B23B9EEC2 /* GrammarPrompt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrammarPrompt.swift; sourceTree = "<group>"; };
 		A2DE08853F668579C6FEC279 /* TestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestSupport.swift; sourceTree = "<group>"; };
+		AD9BC6D75F3B45CA1780CF20 /* InputTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputTextView.swift; sourceTree = "<group>"; };
 		B17E013DE4A2C27B87F2717F /* GemmaGrammarChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GemmaGrammarChecker.swift; sourceTree = "<group>"; };
 		B5542E36D6FFE0393C2878D5 /* GrammarKeyboard.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = GrammarKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		BA192993E117A2C7810FB754 /* GrammarCheckerUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrammarCheckerUITests.swift; sourceTree = "<group>"; };
@@ -217,6 +219,7 @@
 				10A7C21DA119E96CFBCAAAD1 /* CheckerModel.swift */,
 				D0296DA3C19651A3DDB889F0 /* ContentView.swift */,
 				4B076BA1BA07C73692D66DCD /* GrammarCheckerApp.swift */,
+				AD9BC6D75F3B45CA1780CF20 /* InputTextView.swift */,
 			);
 			name = App;
 			path = Sources/App;
@@ -381,6 +384,7 @@
 				FE5886E4349A4228F68BBCD5 /* GrammarCheckerApp.swift in Sources */,
 				7C152E0CE220FF56AF8910F2 /* GrammarChecking.swift in Sources */,
 				DA42B5E2DCBB7C4CC5B7366C /* GrammarPrompt.swift in Sources */,
+				ABCFB358B0ADEE819234B8D6 /* InputTextView.swift in Sources */,
 				918E563413ABD6788CC0B22E /* KeyboardPanelView.swift in Sources */,
 				31FB9D6615CEA32D6B585937 /* KeyboardSession.swift in Sources */,
 			);

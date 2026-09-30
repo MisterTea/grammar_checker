@@ -74,14 +74,15 @@ final class ScriptedUITests: GrammarUITestCase {
     func testKeyboardShowsCorrectionsWhileStyleRuns() {
         enableKeyboard()
         var rules = Self.rules
-        rules[2].delayMs = 4_000
+        // Long enough for slow CI simulators to read the in-between state.
+        rules[2].delayMs = 10_000
         let app = launch(script: Script(rules: rules), input: Self.recieve)
         waitForModel(in: app, timeout: 20)
         _ = openKeyboard(in: app)
         tapKey(app.buttons["keyboardCheck"])
         waitFor(app.staticTexts["keyboardStatus"], label: "Checking style...", timeout: 5)
         XCTAssertEqual(app.staticTexts["keyboardSuggestion"].label, "I recieve the mail due to the fact that it rained.")
-        waitFor(app.staticTexts["keyboardSuggestion"], label: "I recieve the mail because it rained.", timeout: 10)
+        waitFor(app.staticTexts["keyboardSuggestion"], label: "I recieve the mail because it rained.", timeout: 20)
     }
 
     func testKeyboardDismissKeepsEditsHidden() {
