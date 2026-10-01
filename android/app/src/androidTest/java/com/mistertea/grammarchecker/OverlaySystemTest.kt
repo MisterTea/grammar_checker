@@ -23,8 +23,8 @@ import org.junit.rules.TestName
 import org.junit.runner.RunWith
 
 /**
- * Drives the accessibility overlay over real text fields with a scripted
- * engine: offers, ✓ and ✕, rechecks, carryover, errors and focus changes.
+ * Drives the debug overlay over real text fields with a scripted engine:
+ * offers, ✓ and ✕, rechecks, carryover, errors and focus changes.
  */
 @RunWith(AndroidJUnit4::class)
 class OverlaySystemTest {
@@ -43,6 +43,7 @@ class OverlaySystemTest {
 
     @Before
     fun setUp() {
+        OverlaySettings.setDebug(context, true)
         GrammarCheckerEngines.factory = { engine }
         shell("settings put secure enabled_accessibility_services null")
         waitFor("the service to disconnect") { GrammarOverlayAccessibilityService.connected == null }
@@ -65,6 +66,7 @@ class OverlaySystemTest {
         screenshot(testName.methodName)
         shell("settings put secure enabled_accessibility_services null")
         GrammarCheckerEngines.factory = null
+        OverlaySettings.setDebug(context, false)
     }
 
     @Test

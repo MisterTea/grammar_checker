@@ -55,6 +55,23 @@ class OverlaySessionTest {
     }
 
     @Test
+    fun anOfferListsEverySuggestionAndAnyOneCanBeAppliedOrSkipped() = run {
+        val session = session()
+        session.type(TEXT)
+        advanceUntilIdle()
+        val (receive, the) = (session.state as OverlayState.Offer).pieces
+        assertEquals(listOf("receive", "the"), listOf(receive.replacement, the.replacement))
+
+        session.applyTapped(the)
+        session.textChanged()
+        assertEquals("I recieve the mail.", field.text)
+        assertEquals(listOf("receive"), (session.state as OverlayState.Offer).pieces.map { it.replacement })
+
+        session.skipTapped((session.state as OverlayState.Offer).piece)
+        assertEquals(OverlayState.Hidden, session.state)
+    }
+
+    @Test
     fun correctionsAreOfferedWhileStyleRuns() = run {
         val session = session()
         var duringStyle: OverlayState? = null

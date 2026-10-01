@@ -2,14 +2,11 @@ package com.mistertea.grammarchecker
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
-import android.graphics.Color
+import android.content.SharedPreferences
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.text.SpannableStringBuilder
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
-import android.text.style.StrikethroughSpan
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -65,6 +62,7 @@ class GrammarOverlayAccessibilityService : AccessibilityService() {
     private var applyButton: Button? = null
     private var dismissButton: Button? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
+    private var badgeOverlay: SuggestionBadgeOverlay? = null
 
     private var focusedField: NodeField? = null
 
@@ -81,8 +79,19 @@ class GrammarOverlayAccessibilityService : AccessibilityService() {
             checker = GrammarCheckerEngines.create(applicationContext),
             render = ::render
         )
+        badgeOverlay = SuggestionBadgeOverlay(
+            context = this,
+            windowManager = windowManager,
+            onApply = { session.applyTapped(it) },
+            onSkip = { session.skipTapped(it) }
+        )
+        OverlaySettings.preferences(this).registerOnSharedPreferenceChangeListener(settingsListener)
         ensureBubbleView()
         connected = this
+    }
+
+    private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == OverlaySettings.DEBUG_KEY) render(session.state)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -108,6 +117,7 @@ class GrammarOverlayAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED,
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> session.textChanged()
         }
+        fieldBounds()?.let { badgeOverlay?.move(it) }
     }
 
     override fun onInterrupt() {
@@ -117,6 +127,9 @@ class GrammarOverlayAccessibilityService : AccessibilityService() {
         super.onDestroy()
         if (connected === this) connected = null
         if (::session.isInitialized) session.close()
+        OverlaySettings.preferences(this).unregisterOnSharedPreferenceChangeListener(settingsListener)
+        badgeOverlay?.remove()
+        badgeOverlay = null
         removeBubble()
         focusedField?.node?.recycle()
         focusedField = null
@@ -214,6 +227,13 @@ class GrammarOverlayAccessibilityService : AccessibilityService() {
 
     private fun render(state: OverlayState) {
         val container = bubbleContainer ?: return
+        if (!OverlaySettings.isDebug(this)) {
+            container.visibility = View.GONE
+            val pieces = (state as? OverlayState.Offer)?.pieces.orEmpty()
+            badgeOverlay?.show(pieces, fieldBounds() ?: Rect(), screenBounds())
+            return
+        }
+        badgeOverlay?.hide()
         container.visibility = if (state == OverlayState.Hidden) View.GONE else View.VISIBLE
         grammarButton?.visibility = if (state is OverlayState.Working) View.VISIBLE else View.GONE
         grammarButton?.isEnabled = false
@@ -230,45 +250,13 @@ class GrammarOverlayAccessibilityService : AccessibilityService() {
             if (state is OverlayState.Offer || state is OverlayState.Error) View.VISIBLE else View.GONE
     }
 
-    private fun renderPiece(piece: DiffPiece): CharSequence {
-        val builder = SpannableStringBuilder()
-        if (piece.leftTrimmed) {
-            builder.append("…")
-        }
-        for (op in piece.previewOps) {
-            val start = builder.length
-            builder.append(op.text)
-            val end = builder.length
-            when (op.type) {
-                '-' -> {
-                    builder.setSpan(
-                        StrikethroughSpan(),
-                        start,
-                        end,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                    )
-                    builder.setSpan(
-                        ForegroundColorSpan(Color.parseColor("#B00020")),
-                        start,
-                        end,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                    )
-                }
-                '+' -> {
-                    builder.setSpan(
-                        ForegroundColorSpan(Color.parseColor("#0B8043")),
-                        start,
-                        end,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                    )
-                }
-            }
-        }
-        if (piece.rightTrimmed) {
-            builder.append("…")
-        }
-        return builder
+    private fun fieldBounds(): Rect? {
+        val node = focusedField?.node ?: return null
+        if (!node.refresh()) return null
+        return Rect().also(node::getBoundsInScreen)
     }
+
+    private fun screenBounds(): Rect = windowManager.currentWindowMetrics.bounds
 
     private fun removeBubble() {
         val bubble = bubbleContainer ?: return

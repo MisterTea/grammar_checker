@@ -2,8 +2,8 @@
 # Runs the Android unit tests and the instrumented system tests with
 # coverage, then prints line coverage merged across both.
 #   --unit-only   skip the device tests
-#   --live        also run the overlay end-to-end test against AICore or the
-#                 host llama-server (see start_host_llama.sh)
+#   --live        also run the overlay end-to-end test against the host
+#                 llama-server (see start_host_llama.sh)
 # Boots the first AVD headless when no device is connected.
 set -euo pipefail
 
@@ -22,7 +22,8 @@ for arg in "$@"; do
   esac
 done
 
-CLASSES=com.mistertea.grammarchecker.OverlaySystemTest,com.mistertea.grammarchecker.GrammarCheckerUiTest
+CLASSES=com.mistertea.grammarchecker.OverlaySystemTest,com.mistertea.grammarchecker.OverlayBadgeSystemTest
+CLASSES+=,com.mistertea.grammarchecker.GrammarCheckerUiTest
 CLASSES+=,com.mistertea.grammarchecker.MainActivityTest
 [[ $LIVE == 1 ]] && CLASSES+=,com.mistertea.grammarchecker.GrammarOverlayEndToEndTest
 

@@ -43,6 +43,7 @@ class GrammarOverlayEndToEndTest {
 
     @Before
     fun setUp() {
+        OverlaySettings.setDebug(context, true)
         val url = InstrumentationRegistry.getArguments()
             .getString("llamaUrl", HostLlamaGrammarChecker.DEFAULT_URL)
         val host = HostLlamaGrammarChecker(baseUrl = url, styleGate = styleGate)
@@ -59,6 +60,7 @@ class GrammarOverlayEndToEndTest {
         styleGate.countDown()
         shell("settings put secure enabled_accessibility_services null")
         GrammarCheckerEngines.factory = null
+        OverlaySettings.setDebug(context, false)
     }
 
     @Test

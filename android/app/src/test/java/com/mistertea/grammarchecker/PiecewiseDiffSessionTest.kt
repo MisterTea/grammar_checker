@@ -122,6 +122,34 @@ class PiecewiseDiffSessionTest {
     }
 
     @Test
+    fun pieces_can_be_applied_and_skipped_in_any_order() {
+        val session = PiecewiseDiffSession.fromEdits(
+            "I'm gonna recieve teh mail.",
+            listOf(TextEdit(4, "gonna", "going to"), TextEdit(10, "recieve", "receive"), TextEdit(18, "teh", "the"))
+        )
+        val (gonna, recieve, teh) = session.pieces
+        assertEquals("I'm gonna recieve the mail.", session.apply(teh))
+        assertEquals(listOf(gonna, recieve), session.pendingPieces())
+        session.skip(recieve)
+        assertEquals(listOf(TextEdit(4, "gonna", "going to")), session.remainingEdits())
+        assertEquals("I'm going to recieve the mail.", session.apply(gonna))
+        assertFalse(session.hasCurrentPiece())
+        assertEquals(null, session.apply(gonna))
+    }
+
+    @Test
+    fun a_later_piece_moves_by_the_earlier_applied_ones() {
+        val session = PiecewiseDiffSession.fromEdits(
+            "I'm gonna recieve it.",
+            listOf(TextEdit(4, "gonna", "going to"), TextEdit(10, "recieve", "receive"))
+        )
+        val (gonna, recieve) = session.pieces
+        session.apply(gonna)
+        assertEquals(TextEdit(13, "recieve", "receive"), session.editFor(recieve))
+        assertEquals("I'm going to receive it.", session.apply(recieve))
+    }
+
+    @Test
     fun fromEdits_leaves_out_edits_larger_than_the_limit() {
         val original = "Hi due to the fact that it rained."
         val session = PiecewiseDiffSession.fromEdits(

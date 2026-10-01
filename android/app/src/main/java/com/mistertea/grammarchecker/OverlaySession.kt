@@ -25,7 +25,10 @@ interface EditableField {
 sealed interface OverlayState {
     data object Hidden : OverlayState
     data class Working(val status: String) : OverlayState
-    data class Offer(val piece: DiffPiece) : OverlayState
+    /** [pieces] are every pending suggestion; [piece] is the first. */
+    data class Offer(val pieces: List<DiffPiece>) : OverlayState {
+        val piece: DiffPiece get() = pieces.first()
+    }
     data class Error(val message: String) : OverlayState
 }
 
@@ -163,10 +166,13 @@ class OverlaySession(
         if (current != lastCheckedInput) textChanged()
     }
 
-    fun applyTapped() {
-        val updated = diffSession?.applyCurrentPiece()
+    /** Applies [piece], or the first offered piece. */
+    fun applyTapped(piece: DiffPiece? = null) {
+        val session = diffSession
+        val target = piece ?: session?.currentPiece()
+        val updated = target?.let { session?.apply(it) }
         if (updated == null) {
-            show(OverlayState.Hidden)
+            showOffers()
             return
         }
         focused?.replaceText(updated)
@@ -175,18 +181,19 @@ class OverlaySession(
         textChanged()
     }
 
-    /** Skips the offered piece, or dismisses an error. */
-    fun skipTapped() {
+    /** Skips [piece] or the first offered piece, or dismisses an error. */
+    fun skipTapped(piece: DiffPiece? = null) {
         val session = diffSession ?: run {
             show(OverlayState.Hidden)
             return
         }
-        session.remainingEdits().firstOrNull()?.let { skipped ->
+        val target = piece ?: session.currentPiece() ?: return showOffers()
+        session.editFor(target)?.let { skipped ->
             val text = session.workingText
             skippedEdits = skippedText?.let { SuggestionCarryover.carry(skippedEdits, it, text) }.orEmpty() + skipped
             skippedText = text
         }
-        session.skipCurrentPiece()
+        session.skip(target)
         showOffers()
     }
 
@@ -235,10 +242,10 @@ class OverlaySession(
     }
 
     private fun showOffers() {
-        val piece = diffSession?.currentPiece()
+        val pieces = diffSession?.pendingPieces().orEmpty()
         show(
             when {
-                piece != null -> OverlayState.Offer(piece)
+                pieces.isNotEmpty() -> OverlayState.Offer(pieces)
                 isWorking -> working("Checking style...", focused)
                 else -> OverlayState.Hidden
             }

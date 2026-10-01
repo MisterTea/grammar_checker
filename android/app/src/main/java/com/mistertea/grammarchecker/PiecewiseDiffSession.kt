@@ -23,42 +23,64 @@ class PiecewiseDiffSession private constructor(
         maxEditChars: Int = 20
     ) : this(original, buildDiffPieces(original, suggestion, contextMargin, maxEditChars))
 
-    var pieceIndex: Int = 0
-        private set
     var workingText: String = original
         private set
 
-    private var appliedDelta = 0
+    /** Indexes into [pieces] that are neither applied nor skipped, in order. */
+    private val pending = pieces.indices.toMutableList()
+    private val applied = mutableSetOf<Int>()
 
-    fun hasCurrentPiece(): Boolean = pieceIndex < pieces.size
+    fun hasCurrentPiece(): Boolean = pending.isNotEmpty()
 
-    fun currentPiece(): DiffPiece? = pieces.getOrNull(pieceIndex)
+    fun currentPiece(): DiffPiece? = pending.firstOrNull()?.let(pieces::get)
 
-    fun applyCurrentPiece(): String? {
-        val piece = currentPiece() ?: return null
-        val start = (piece.originalStart + appliedDelta).coerceIn(0, workingText.length)
-        val end = (piece.originalEnd + appliedDelta).coerceIn(start, workingText.length)
-        val updated = buildString {
+    /** The pieces not yet applied or skipped, in text order. */
+    fun pendingPieces(): List<DiffPiece> = pending.map(pieces::get)
+
+    fun applyCurrentPiece(): String? = currentPiece()?.let(::apply)
+
+    fun skipCurrentPiece() {
+        currentPiece()?.let(::skip)
+    }
+
+    /** Applies [piece] if it is pending; returns the new [workingText], or null. */
+    fun apply(piece: DiffPiece): String? {
+        val index = pendingIndexOf(piece) ?: return null
+        val delta = deltaBefore(piece)
+        val start = (piece.originalStart + delta).coerceIn(0, workingText.length)
+        val end = (piece.originalEnd + delta).coerceIn(start, workingText.length)
+        workingText = buildString {
             append(workingText.substring(0, start))
             append(piece.replacement)
             append(workingText.substring(end))
         }
-        workingText = updated
-        appliedDelta += piece.replacement.length - (piece.originalEnd - piece.originalStart)
-        pieceIndex += 1
-        return updated
+        pending.remove(index)
+        applied += index
+        return workingText
     }
 
-    fun skipCurrentPiece() {
-        if (!hasCurrentPiece()) return
-        pieceIndex += 1
+    fun skip(piece: DiffPiece) {
+        pendingIndexOf(piece)?.let(pending::remove)
+    }
+
+    /** [piece], if pending, as an edit on [workingText]. */
+    fun editFor(piece: DiffPiece): TextEdit? {
+        pendingIndexOf(piece) ?: return null
+        val start = piece.originalStart + deltaBefore(piece)
+        return TextEdit(start, workingText.substring(start, start + piece.originalEnd - piece.originalStart), piece.replacement)
     }
 
     /** Pieces not yet applied or skipped, as edits on [workingText]. */
-    fun remainingEdits(): List<TextEdit> = pieces.drop(pieceIndex).map { piece ->
-        val start = piece.originalStart + appliedDelta
-        TextEdit(start, workingText.substring(start, piece.originalEnd + appliedDelta), piece.replacement)
-    }
+    fun remainingEdits(): List<TextEdit> = pendingPieces().mapNotNull(::editFor)
+
+    private fun pendingIndexOf(piece: DiffPiece): Int? =
+        pending.firstOrNull { pieces[it] == piece }
+
+    /** How much the applied pieces before [piece] moved it. */
+    private fun deltaBefore(piece: DiffPiece): Int = applied
+        .map(pieces::get)
+        .filter { it.originalStart < piece.originalStart }
+        .sumOf { it.replacement.length - (it.originalEnd - it.originalStart) }
 
     companion object {
         /**
