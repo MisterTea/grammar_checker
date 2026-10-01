@@ -35,7 +35,13 @@ class CheckerScreenModel(
         mutableState.update { it.copy(statusText = "Preparing model...", errorText = null) }
         val errors = mutableListOf<String>()
         for ((index, checker) in checkers.withIndex()) {
+            val progress = scope.launch {
+                checker.preparation.collect { step ->
+                    if (step != null) mutableState.update { it.copy(statusText = step) }
+                }
+            }
             val result = withContext(ioDispatcher) { checker.initIfNeeded() }
+            progress.cancel()
             if (result.isSuccess) {
                 activeChecker = checker
                 mutableState.update {

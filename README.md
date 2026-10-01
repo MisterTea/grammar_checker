@@ -4,9 +4,11 @@ Local grammar-correction experiments and Android/iOS clients backed by small
 language models.
 
 Android, iOS, and macOS use the same conservative structured prompt for
-spelling, grammar, and material style suggestions. Android uses AICore FAST
-(Gemma 4 E2B on the preview track), while iOS and macOS run the Gemma 4 E2B
-GGUF with llama.cpp. See [Gemma 4 E2B](#gemma-4-e2b) for why E2B replaced E4B.
+spelling, grammar, and material style suggestions. Android runs the Gemma 4
+E2B `.litertlm` model with LiteRT-LM in its own process (AICore only serves
+the app in front, so the overlay could not use it), while iOS and macOS run
+the Gemma 4 E2B GGUF with llama.cpp. See [Gemma 4 E2B](#gemma-4-e2b) for why
+E2B replaced E4B.
 
 ## macOS client
 
@@ -70,9 +72,11 @@ script reuses the macOS app's downloaded GGUF:
 ios/scripts/run_e2e.sh
 ```
 
-Android drives the accessibility overlay and its ✓ button. Emulators have no
-AICore, so debug builds running in an emulator send the macOS app's exact
-request to its llama-server at `http://10.0.2.2:39281`, so results match macOS.
+Android drives the accessibility overlay and its ✓ button. LiteRT-LM can't run
+the model in an emulator on Apple Silicon (no OpenCL for the GPU, and the CPU
+path hits an illegal instruction), so debug builds running in an emulator
+send the macOS app's exact request to its llama-server at
+`http://10.0.2.2:39281`, so results match macOS.
 Open the macOS app, or start the same server without it:
 
 ```bash
@@ -445,8 +449,8 @@ underlines appear before the style call finishes.
 
 ### Gemma 4 E2B
 
-The apps now run Gemma 4 E2B (`gemma-4-E2B-it-Q4_K_M`, and AICore FAST on
-Android) with their own prompts, `batch_checker/prompts/e2b_corrections.txt`
+The apps now run Gemma 4 E2B (`gemma-4-E2B-it-Q4_K_M`, and
+`gemma-4-E2B-it.litertlm` on Android) with their own prompts, `batch_checker/prompts/e2b_corrections.txt`
 and `e2b_style.txt`; `test_prompt_parity.py` checks the app copies against
 them. The E4B prompts remain in `e4b_corrections.txt` and `e4b_style.txt`.
 

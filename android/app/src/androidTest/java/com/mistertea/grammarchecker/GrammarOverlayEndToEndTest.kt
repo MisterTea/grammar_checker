@@ -25,7 +25,7 @@ import org.junit.runner.RunWith
 /**
  * Drives the accessibility overlay in a real text field: corrections must
  * appear before the style pass finishes, and ✓ must write them into the field.
- * Uses AICore when available, otherwise Gemma 4 E2B on the host llama-server.
+ * Uses Gemma 4 E2B on the host llama-server.
  */
 @RunWith(AndroidJUnit4::class)
 class GrammarOverlayEndToEndTest {
@@ -43,16 +43,12 @@ class GrammarOverlayEndToEndTest {
 
     @Before
     fun setUp() {
-        if (AiCoreGrammarChecker(context).initIfNeeded().isFailure) {
-            val url = InstrumentationRegistry.getArguments()
-                .getString("llamaUrl", HostLlamaGrammarChecker.DEFAULT_URL)
-            val host = HostLlamaGrammarChecker(baseUrl = url, styleGate = styleGate)
-            assumeTrue("Neither AICore nor a host llama-server is available", host.initIfNeeded().isSuccess)
-            hostChecker = host
-            GrammarCheckerEngines.factory = { host }
-        } else {
-            styleGate.countDown()
-        }
+        val url = InstrumentationRegistry.getArguments()
+            .getString("llamaUrl", HostLlamaGrammarChecker.DEFAULT_URL)
+        val host = HostLlamaGrammarChecker(baseUrl = url, styleGate = styleGate)
+        assumeTrue("No host llama-server is available", host.initIfNeeded().isSuccess)
+        hostChecker = host
+        GrammarCheckerEngines.factory = { host }
         shell("settings put secure enabled_accessibility_services null")
         shell("settings put secure enabled_accessibility_services $service")
         shell("settings put secure accessibility_enabled 1")

@@ -3,11 +3,17 @@ package com.mistertea.grammarchecker
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.os.Build
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONException
 import org.json.JSONObject
 
 interface GrammarCheckerEngine {
     val name: String
+
+    /** What [initIfNeeded] is doing, such as download progress, while it runs. */
+    val preparation: StateFlow<String?> get() = idle
+
     fun initIfNeeded(): Result<Unit>
 
     /**
@@ -22,21 +28,33 @@ interface GrammarCheckerEngine {
     fun close()
 }
 
+private val idle: StateFlow<String?> = MutableStateFlow(null)
+
 object GrammarCheckerEngines {
     /** Overrides engine selection in instrumented tests. */
     @Volatile
     var factory: ((Context) -> GrammarCheckerEngine)? = null
 
+    @Volatile
+    private var onDevice: LiteRtGrammarChecker? = null
+
     /**
-     * Emulators have no AICore, so debug builds there use the host llama-server.
-     * Only debug builds have the INTERNET permission this needs.
+     * Debug builds on an emulator use the faster host llama-server. Elsewhere
+     * the screen and the overlay share one on-device model.
      */
     fun create(context: Context): GrammarCheckerEngine =
         factory?.invoke(context) ?: if (isDebuggable(context) && isEmulator()) {
             HostLlamaGrammarChecker()
         } else {
-            AiCoreGrammarChecker(context)
+            onDevice(context.applicationContext)
         }
+
+    private fun onDevice(context: Context): LiteRtGrammarChecker = synchronized(this) {
+        onDevice ?: LiteRtGrammarChecker(
+            ModelDownloader(context.filesDir, ModelFile.gemma4E2B),
+            LiteRtRuntime(context)
+        ).also { onDevice = it }
+    }
 
     private fun isDebuggable(context: Context): Boolean =
         (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
