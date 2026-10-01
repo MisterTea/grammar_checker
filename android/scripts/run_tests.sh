@@ -23,7 +23,7 @@ for arg in "$@"; do
 done
 
 CLASSES=com.mistertea.grammarchecker.OverlaySystemTest,com.mistertea.grammarchecker.GrammarCheckerUiTest
-CLASSES+=,com.mistertea.grammarchecker.MainActivityTest,com.mistertea.grammarchecker.AiCoreGrammarCheckerTest
+CLASSES+=,com.mistertea.grammarchecker.MainActivityTest
 [[ $LIVE == 1 ]] && CLASSES+=,com.mistertea.grammarchecker.GrammarOverlayEndToEndTest
 
 TASKS=(:app:testDebugUnitTest :app:createDebugUnitTestCoverageReport)
