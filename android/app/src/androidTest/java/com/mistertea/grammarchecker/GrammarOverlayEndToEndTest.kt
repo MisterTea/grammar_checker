@@ -50,9 +50,7 @@ class GrammarOverlayEndToEndTest {
         assumeTrue("No host llama-server is available", host.initIfNeeded().isSuccess)
         hostChecker = host
         GrammarCheckerEngines.factory = { host }
-        shell("settings put secure enabled_accessibility_services null")
-        shell("settings put secure enabled_accessibility_services $service")
-        shell("settings put secure accessibility_enabled 1")
+        reconnectOverlayService(service, ::shell)
     }
 
     @After

@@ -45,11 +45,7 @@ class OverlayBadgeSystemTest {
     fun setUp() {
         OverlaySettings.setDebug(context, false)
         GrammarCheckerEngines.factory = { engine }
-        shell("settings put secure enabled_accessibility_services null")
-        waitFor("the service to disconnect") { GrammarOverlayAccessibilityService.connected == null }
-        shell("settings put secure enabled_accessibility_services $service")
-        shell("settings put secure accessibility_enabled 1")
-        waitFor("the service to connect") { GrammarOverlayAccessibilityService.connected != null }
+        reconnectOverlayService(service, ::shell)
 
         device.wakeUp()
         shell("wm dismiss-keyguard")
