@@ -172,6 +172,77 @@ final class ModelManagerTests: XCTestCase {
         XCTAssertEqual(reply, "reply")
     }
 
+    func testRestartsARuntimeThatStoppedAfterLoading() async throws {
+        let runtime = ClosureRuntime()
+        runtime.respond = { _ in "reply" }
+        runtime.loadDelay = .milliseconds(50)
+        let (manager, directory) = try makeModelManager(runtime: runtime)
+        directories.append(directory)
+        await manager.prepare()
+        runtime.isReady = false
+
+        async let first = manager.generate(system: "s", prompt: "p")
+        async let second = manager.generate(system: "s", prompt: "p")
+        let replies = try await [first, second]
+        XCTAssertEqual(replies, ["reply", "reply"])
+        XCTAssertEqual(runtime.loadCount, 2, "Concurrent checks share one restart")
+        XCTAssertEqual(manager.state, .ready)
+    }
+
+    func testRestartsWhenTheRuntimeDiesDuringARequest() async throws {
+        let runtime = ClosureRuntime()
+        let (manager, directory) = try makeModelManager(runtime: runtime)
+        directories.append(directory)
+        await manager.prepare()
+        var calls = 0
+        runtime.respond = { _ in
+            calls += 1
+            guard calls > 1 else {
+                runtime.isReady = false
+                throw TestError(message: "connection refused")
+            }
+            return "reply"
+        }
+        let reply = try await manager.generate(system: "s", prompt: "p")
+        XCTAssertEqual(reply, "reply")
+        XCTAssertEqual(runtime.loadCount, 2)
+    }
+
+    func testAFailedRestartIsRetriedOnTheNextCheck() async throws {
+        let runtime = ClosureRuntime()
+        runtime.respond = { _ in "reply" }
+        let (manager, directory) = try makeModelManager(runtime: runtime)
+        directories.append(directory)
+        await manager.prepare()
+        runtime.isReady = false
+        runtime.loadError = TestError(message: "no GPU")
+        do {
+            _ = try await manager.generate(system: "s", prompt: "p")
+            XCTFail("Expected an error")
+        } catch {
+            XCTAssertEqual(error.localizedDescription, "no GPU")
+        }
+        runtime.loadError = nil
+        let reply = try await manager.generate(system: "s", prompt: "p")
+        XCTAssertEqual(reply, "reply")
+        XCTAssertEqual(runtime.loadCount, 3)
+    }
+
+    func testDoesNotRestartAfterUnload() async throws {
+        let runtime = ClosureRuntime()
+        let (manager, directory) = try makeModelManager(runtime: runtime)
+        directories.append(directory)
+        await manager.prepare()
+        manager.cancelAndUnload()
+        do {
+            _ = try await manager.generate(system: "s", prompt: "p")
+            XCTFail("Expected an error")
+        } catch {
+            XCTAssertEqual(error.localizedDescription, "The model is not ready.")
+        }
+        XCTAssertEqual(runtime.loadCount, 1)
+    }
+
     func testStateDescriptions() {
         XCTAssertEqual(ModelState.unavailable.description, "Model not downloaded")
         XCTAssertEqual(ModelState.downloading.description, "Downloading Gemma 4 E2B…")

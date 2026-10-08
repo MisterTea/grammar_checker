@@ -86,6 +86,17 @@ final class LlamaServerRuntimeTests: XCTestCase {
         await assertThrows("llama.cpp is not ready.") { _ = try await runtime.generate(system: "s", prompt: "p") }
     }
 
+    func testAServerThatExitsAfterLoadingIsNotReady() async throws {
+        let runtime = runtime()
+        try await runtime.load(modelURL: try model("ok"))
+        let pid = try XCTUnwrap(runtime.residentProcessIdentifier)
+        kill(pid, SIGKILL)
+        for _ in 0..<50 where runtime.isReady { usleep(20_000) }
+        XCTAssertFalse(runtime.isReady)
+        try await runtime.load(modelURL: try model("ok"))
+        XCTAssertTrue(runtime.isReady)
+    }
+
     func testUnloadKillsAServerThatIgnoresTermination() async throws {
         let runtime = runtime()
         try await runtime.load(modelURL: try model("stubborn"))

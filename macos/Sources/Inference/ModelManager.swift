@@ -56,6 +56,7 @@ final class ModelManager {
     private let modelFileName: String
     private var downloader: ModelDownloader?
     private var preparationTask: Task<Void, Never>?
+    private var restartTask: Task<Void, Error>?
 
     init(
         runtime: TextGenerating = LlamaServerRuntime(),
@@ -113,9 +114,31 @@ final class ModelManager {
         await task.value
     }
 
+    /// Restarts a runtime that stopped after loading (for example, a crashed
+    /// llama-server) and retries, so checking resumes without user action.
     func generate(system: String, prompt: String) async throws -> String {
-        guard state == .ready, runtime.isReady else { throw ModelError.notReady }
-        return try await runtime.generate(system: system, prompt: prompt)
+        guard state == .ready else { throw ModelError.notReady }
+        if !runtime.isReady { try await restartRuntime() }
+        do {
+            return try await runtime.generate(system: system, prompt: prompt)
+        } catch where !(error is CancellationError) && !runtime.isReady && state == .ready {
+            try await restartRuntime()
+            return try await runtime.generate(system: system, prompt: prompt)
+        }
+    }
+
+    private func restartRuntime() async throws {
+        if let restartTask { return try await restartTask.value }
+        let task = Task { @MainActor [runtime, modelFileURL] in
+            try await runtime.load(modelURL: modelFileURL)
+        }
+        restartTask = task
+        defer { if restartTask == task { restartTask = nil } }
+        try await task.value
+        guard state == .ready else {
+            runtime.unload()
+            throw ModelError.notReady
+        }
     }
 
     func cancelDownload() {
@@ -128,6 +151,8 @@ final class ModelManager {
     func cancelAndUnload() {
         preparationTask?.cancel()
         preparationTask = nil
+        restartTask?.cancel()
+        restartTask = nil
         downloader?.cancel()
         downloader = nil
         unload()

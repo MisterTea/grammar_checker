@@ -6,7 +6,8 @@ final class LlamaServerRuntime: TextGenerating {
     private let executableURL: URL?
     private let startupAttempts: Int
     private var process: Process?
-    private(set) var isReady = false
+    private var loaded = false
+    var isReady: Bool { loaded && process?.isRunning == true }
     var residentProcessIdentifier: pid_t? { process?.processIdentifier }
 
     /// `executableURL` overrides the bundled server; `startupAttempts` health
@@ -43,7 +44,7 @@ final class LlamaServerRuntime: TextGenerating {
             try Task.checkCancellation()
             if !process.isRunning { throw RuntimeError.serverExited }
             if await healthCheck() {
-                isReady = true
+                loaded = true
                 // Populates each slot's prompt cache with its system prompt so
                 // the first real check only processes the user text.
                 await withTaskGroup(of: Void.self) { group in
@@ -92,7 +93,7 @@ final class LlamaServerRuntime: TextGenerating {
     }
 
     func unload() {
-        isReady = false
+        loaded = false
         guard let process else { return }
         self.process = nil
         if process.isRunning {
