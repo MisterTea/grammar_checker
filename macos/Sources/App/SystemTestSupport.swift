@@ -128,8 +128,11 @@ final class ScriptedRuntime: TextGenerating {
 
     func generate(system: String, prompt: String) async throws -> String {
         guard isReady else { throw ScriptError(message: "scripted runtime is not loaded") }
-        let pass = system == SuggestionPass.style.system ? "style" : "corrections"
+        let pass = system == SuggestionPass.style.system ? "style"
+            : system == SuggestionPass.splices.system ? "splices" : "corrections"
         log("\(pass)\t\(prompt.replacingOccurrences(of: "\n", with: "\\n"))")
+        // Scripted edits are corrections or style; the splice pass finds none.
+        guard pass != "splices" else { return #"{"splices":[]}"# }
         let rule = try loadScript().rules.first { rule in
             (rule.pass == nil || rule.pass == pass) && prompt.contains(rule.contains)
         }

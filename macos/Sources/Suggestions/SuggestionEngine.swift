@@ -114,6 +114,12 @@ enum SuggestionPrompt {
     - The rationale must mention tone.
     """
 
+    static let splices = """
+    You find comma splices. A comma splice is a comma that joins two independent clauses (each has its own subject and verb and could stand alone as a sentence, or the second is a command such as "please call me") with no coordinating conjunction (and, but, or, so, yet, for, nor) after the comma.
+    Not comma splices: commas after introductory words or clauses ("However,", "When you arrive,", "Sorry,", "Yes,"), commas before a name ("Thanks, Maria"), commas in lists, commas around descriptive clauses ("Zijun, who has the exams, is here"), and commas followed by a conjunction.
+    For each comma in the text, decide whether it is a comma splice. Return one compact JSON object: {"splices":["<the word before the comma>, <the word after it>", ...]}. Return {"splices":[]} when there are none.
+    """
+
     static func user(text: String) -> String {
         return """
         Analyze this text:
@@ -123,21 +129,99 @@ enum SuggestionPrompt {
 }
 
 /// One model call per chunk and pass. Each pass contributes only its own
-/// categories: rule-first corrections for spelling and grammar, and a
-/// separate tone prompt for style.
+/// categories: rule-first corrections for spelling and grammar, a narrow
+/// comma-splice check the corrections prompt misses, and a separate tone
+/// prompt for style.
 enum SuggestionPass: CaseIterable {
     case corrections
+    case splices
     case style
 
     var system: String {
         switch self {
         case .corrections: return SuggestionPrompt.corrections
+        case .splices: return SuggestionPrompt.splices
         case .style: return SuggestionPrompt.style
         }
     }
 
     func admits(_ category: SuggestionCategory) -> Bool {
-        (self == .corrections) == category.isCorrection
+        switch self {
+        case .corrections: return category.isCorrection
+        case .splices: return category == .grammar
+        case .style: return !category.isCorrection
+        }
+    }
+
+    func suggestions(from output: String, in text: String) throws -> [WritingSuggestion] {
+        switch self {
+        case .splices: return CommaSpliceParser.edits(from: output, in: text)
+        case .corrections, .style: return try SuggestionParser.parse(output).filter { admits($0.category) }
+        }
+    }
+}
+
+/// Turns the splice pass's `{"splices":["before, after", ...]}` into edits
+/// that replace the comma with a period. The model over-reports, so a splice
+/// is kept only when the word after the comma opens a new clause, and the
+/// text before it is a clause of at least three words that doesn't open
+/// like an introduction ("When you arrive, call me", "In my opinion, it").
+enum CommaSpliceParser {
+    static let clauseStarts: Set<String> = [
+        "i", "we", "you", "he", "she", "it", "they", "please", "let", "there", "this", "that"
+    ]
+    static let introductions: Set<String> = [
+        "when", "if", "although", "though", "because", "after", "before", "since", "while",
+        "unless", "as", "once", "until", "whenever", "whether", "even",
+        "in", "on", "at", "for", "of", "by", "with", "from", "during", "to", "according",
+        "besides", "despite", "without", "through", "like", "unlike", "first", "second", "finally"
+    ]
+    static let rationale = "Comma splice joins two complete sentences."
+
+    private struct Envelope: Decodable { let splices: [String] }
+
+    static func edits(from output: String, in text: String) -> [WritingSuggestion] {
+        guard let envelope = try? JSONDecoder().decode(Envelope.self, from: Data(output.utf8)) else { return [] }
+        let nsText = text as NSString
+        var edits: [Int: WritingSuggestion] = [:]
+        for pair in envelope.splices {
+            guard let comma = pair.firstIndex(of: ","),
+                  let before = pair[..<comma].split(whereSeparator: \.isWhitespace).last.map(trimmed),
+                  let after = pair[pair.index(after: comma)...].split(whereSeparator: \.isWhitespace).first.map(trimmed),
+                  !before.isEmpty, clauseStarts.contains(after.lowercased()),
+                  let pattern = try? NSRegularExpression(pattern:
+                    "\\b\(NSRegularExpression.escapedPattern(for: before)),(\\s+)\(NSRegularExpression.escapedPattern(for: after))\\b")
+            else { continue }
+            for match in pattern.matches(in: text, range: NSRange(location: 0, length: nsText.length)) {
+                let commaLocation = match.range.location + (before as NSString).length
+                let span = NSRange(location: commaLocation, length: NSMaxRange(match.range) - commaLocation)
+                guard edits[commaLocation] == nil, isSplice(at: commaLocation, in: nsText) else { continue }
+                let spacing = nsText.substring(with: match.range(at: 1))
+                edits[commaLocation] = WritingSuggestion(
+                    start: span.location,
+                    length: span.length,
+                    source: nsText.substring(with: span),
+                    replacement: "." + spacing + after.prefix(1).uppercased() + after.dropFirst(),
+                    category: .grammar,
+                    confidence: 0.95,
+                    rationale: rationale
+                )
+            }
+        }
+        return edits.keys.sorted().compactMap { edits[$0] }
+    }
+
+    private static func isSplice(at comma: Int, in text: NSString) -> Bool {
+        let head = text.substring(to: comma)
+        let sentence = head.components(separatedBy: CharacterSet(charactersIn: ".!?\n")).last ?? head
+        let clause = sentence.components(separatedBy: CharacterSet(charactersIn: ",;:")).last ?? sentence
+        let words = clause.split(whereSeparator: \.isWhitespace).map(trimmed)
+        guard words.count >= 3, let first = words.first else { return false }
+        return !introductions.contains(first.lowercased())
+    }
+
+    private static func trimmed(_ word: Substring) -> String {
+        word.trimmingCharacters(in: CharacterSet(charactersIn: "\"'“”‘’()"))
     }
 }
 
@@ -434,7 +518,7 @@ final class SuggestionEngine {
                     prompt: SuggestionPrompt.user(text: chunk.text)
                 )
                 try Task.checkCancellation()
-                proposed += try SuggestionParser.parse(output).filter { pass.admits($0.category) }
+                proposed += try pass.suggestions(from: output, in: chunk.text)
                 accepted = SuggestionPolicy.accepted(proposed, in: chunk.text)
                 found[index] = accepted.map { $0.shifted(by: chunk.offset) }
                 onProgress(collected())

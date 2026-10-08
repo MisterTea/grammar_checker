@@ -76,7 +76,7 @@ final class AccessibilityCoordinatorTests: XCTestCase {
             field.bounds(for: NSRange(location: 0, length: 6))!,
             field.bounds(for: NSRange(location: 10, length: 3))!
         ])
-        XCTAssertEqual(runtime.requests.map(\.pass), [.corrections, .style])
+        XCTAssertEqual(runtime.requests.map(\.pass), [.corrections, .splices, .style])
         XCTAssertEqual(environment.observedApplication, 42)
         XCTAssertEqual(environment.observedFields.count, 1)
     }

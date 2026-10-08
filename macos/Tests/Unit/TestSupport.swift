@@ -26,7 +26,7 @@ final class ClosureRuntime: TextGenerating {
     }
 
     func generate(system: String, prompt: String) async throws -> String {
-        let pass: SuggestionPass = system == SuggestionPass.style.system ? .style : .corrections
+        let pass = SuggestionPass.allCases.first { $0.system == system } ?? .corrections
         let prefix = SuggestionPrompt.user(text: "")
         let request = Request(pass: pass, text: String(prompt.dropFirst(prefix.count)))
         requests.append(request)

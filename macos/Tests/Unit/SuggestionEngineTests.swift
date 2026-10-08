@@ -241,6 +241,83 @@ final class SuggestionEngineCacheTests: XCTestCase {
         XCTAssertEqual(found.map(\.category), [.spelling, .style])
         XCTAssertEqual(found.map(\.source), ["Teh", "sat due to the fact that"])
     }
+
+    func testTheSplicePassAddsACommaSpliceFix() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try Data("hello".utf8).write(to: directory.appendingPathComponent("test.gguf"))
+
+        let runtime = MockRuntime()
+        runtime.response = #"{"edits":[{"source":"Teh","replacement":"The","category":"spelling","confidence":0.99,"rationale":"Misspelling"}]}"#
+        runtime.spliceResponse = #"{"splices":["exams, please"]}"#
+        let manager = ModelManager(
+            runtime: runtime,
+            storageDirectory: directory,
+            sourceURL: URL(fileURLWithPath: "/unused"),
+            expectedSHA256: "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+            modelFileName: "test.gguf"
+        )
+        await manager.prepare()
+        let engine = SuggestionEngine(modelManager: manager)
+
+        let found = try await engine.suggestions(for: "Teh TA has the exams, please visit him.")
+        XCTAssertEqual(found.map(\.source), ["Teh", ", please"])
+        XCTAssertEqual(found.map(\.replacement), ["The", ". Please"])
+    }
+}
+
+final class CommaSpliceParserTests: XCTestCase {
+    private func fixes(_ text: String, _ splices: [String]) -> [String] {
+        let output = String(decoding: try! JSONEncoder().encode(["splices": splices]), as: UTF8.self)
+        return CommaSpliceParser.edits(from: output, in: text).map { edit in
+            let range = Range(edit.range, in: text)!
+            return text.replacingCharacters(in: range, with: edit.replacement)
+        }
+    }
+
+    func testReplacesTheSplicingCommaWithAPeriod() {
+        let text = "Hi Maria!  Zijun has the exams, please visit him during his next office hours."
+        XCTAssertEqual(fixes(text, ["exams, please"]),
+                       ["Hi Maria!  Zijun has the exams. Please visit him during his next office hours."])
+        let edit = CommaSpliceParser.edits(from: #"{"splices":["exams, please"]}"#, in: text)[0]
+        XCTAssertEqual(edit.category, .grammar)
+        XCTAssertEqual(edit.source, ", please")
+        XCTAssertEqual(edit.rationale, CommaSpliceParser.rationale)
+        XCTAssertGreaterThanOrEqual(edit.confidence, 0.95)
+    }
+
+    func testAcceptsTheModelsLongerQuotesAndKeepsSpacing() {
+        XCTAssertEqual(fixes("It was raining,  we stayed inside.", ["raining,  we stayed inside"]),
+                       ["It was raining.  We stayed inside."])
+        XCTAssertEqual(fixes("I sent it yesterday, i think it arrived.", ["sent it yesterday, i think"]),
+                       ["I sent it yesterday. I think it arrived."])
+    }
+
+    func testRejectsCommasThatAreNotSplices() {
+        XCTAssertEqual(fixes("I finished the draft, and Sam reviewed it.", ["draft, and"]), [], "Conjunction")
+        XCTAssertEqual(fixes("When you arrive, please call me.", ["arrive, please"]), [], "Introductory clause")
+        XCTAssertEqual(fixes("If it rains, we will stay inside.", ["rains, we"]), [], "Introductory clause")
+        XCTAssertEqual(fixes("In my opinion, it is fine.", ["opinion, it"]), [], "Short introductory phrase")
+        XCTAssertEqual(fixes("Sorry, I missed your call.", ["Sorry, I"]), [], "Interjection")
+        XCTAssertEqual(fixes("Send the file, the agenda, and the notes.", ["file, the agenda"]), [], "List")
+        XCTAssertEqual(fixes("Zijun has the exams, please visit.", ["tests, please"]), [], "Word not in the text")
+    }
+
+    func testIgnoresMalformedOutput() {
+        XCTAssertTrue(CommaSpliceParser.edits(from: "not json", in: "a, b").isEmpty)
+        XCTAssertTrue(CommaSpliceParser.edits(from: #"{"edits":[]}"#, in: "a, b").isEmpty)
+        XCTAssertTrue(CommaSpliceParser.edits(from: #"{"splices":["no comma here"]}"#, in: "no comma here").isEmpty)
+    }
+
+    func testEachSpliceIsReportedOnce() {
+        let text = "The server is down, we are on it, please wait."
+        XCTAssertEqual(
+            CommaSpliceParser.edits(from: #"{"splices":["down, we","down, we are","it, please"]}"#, in: text).map(\.source),
+            [", we", ", please"]
+        )
+    }
 }
 
 private final class MockRuntime: TextGenerating {
@@ -248,6 +325,7 @@ private final class MockRuntime: TextGenerating {
     var unloadCount = 0
     var response = #"{"edits":[]}"#
     var styleResponse = #"{"edits":[]}"#
+    var spliceResponse = #"{"splices":[]}"#
     var prompts: [String] = []
 
     func load(modelURL: URL) async throws {
@@ -257,6 +335,7 @@ private final class MockRuntime: TextGenerating {
     func generate(system: String, prompt: String) async throws -> String {
         prompts.append(prompt)
         guard prompt.contains("Teh") else { return #"{"edits":[]}"# }
+        if system == SuggestionPrompt.splices { return spliceResponse }
         return system == SuggestionPrompt.style ? styleResponse : response
     }
 
@@ -289,17 +368,20 @@ final class LiveModelTests: XCTestCase {
             "Teh report is ready.",
             "She go to the store yesterday.",
             "This plan is pointless and you clearly didn't think it through.",
+            "Hi Maria!  Zijun has the exams, please visit him during his next office hours.",
             "The report is clear and complete."
         ]
         for text in cases {
             var parsed: [WritingSuggestion] = []
             for pass in SuggestionPass.allCases {
                 let raw = try await runtime.generate(system: pass.system, prompt: SuggestionPrompt.user(text: text))
-                parsed += try SuggestionParser.parse(raw).filter { pass.admits($0.category) }
+                parsed += try pass.suggestions(from: raw, in: text)
             }
             let accepted = SuggestionPolicy.accepted(parsed, in: text)
             if text == "The report is clear and complete." {
                 XCTAssertTrue(accepted.filter { $0.category == .style }.isEmpty)
+            } else if text.hasPrefix("Hi Maria") {
+                XCTAssertTrue(accepted.contains { $0.source == ", please" && $0.replacement == ". Please" }, "\(accepted)")
             } else {
                 XCTAssertFalse(accepted.isEmpty, "Expected a useful edit for: \(text)")
             }
