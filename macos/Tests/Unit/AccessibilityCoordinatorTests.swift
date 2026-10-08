@@ -272,6 +272,20 @@ final class AccessibilityCoordinatorTests: XCTestCase {
         XCTAssertFalse(AXTextField.isPlausible(.infinite, forFieldAt: field))
     }
 
+    func testOnlyWritableOrWebEditableTextIsChecked() {
+        func editable(_ role: String, subrole: String? = nil, settable: Bool, _ names: Set<String> = []) -> Bool {
+            AXTextField.isSupportedEditable(role: role, subrole: subrole, valueIsSettable: settable, attributeNames: names)
+        }
+        XCTAssertTrue(editable("AXTextArea", settable: true), "Native text view")
+        XCTAssertTrue(editable("AXTextField", settable: true))
+        XCTAssertTrue(editable("AXTextArea", settable: false, ["AXValue", "AXEditableAncestor"]), "Web content-editable")
+        XCTAssertFalse(editable("AXTextArea", settable: false, ["AXValue", "AXInsertionPointLineNumber"]),
+                       "Terminal scrollback")
+        XCTAssertFalse(editable("AXTextField", settable: false), "Read-only label")
+        XCTAssertFalse(editable("AXTextField", subrole: "AXSecureTextField", settable: true), "Password")
+        XCTAssertFalse(editable("AXStaticText", settable: true))
+    }
+
     func testAcceptIsSkippedWhenTheFieldNoLongerMatches() async {
         await startReady()
         field.text = "Completely different."

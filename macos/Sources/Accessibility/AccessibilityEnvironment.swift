@@ -163,8 +163,27 @@ final class AXTextField: TextFieldElement {
     }
 
     var isSupportedEditable: Bool {
-        let role: String? = copyAttribute(element, kAXRoleAttribute)
-        let subrole: String? = copyAttribute(element, kAXSubroleAttribute)
+        var settable = DarwinBoolean(false)
+        AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &settable)
+        var names: CFArray?
+        AXUIElementCopyAttributeNames(element, &names)
+        return Self.isSupportedEditable(
+            role: copyAttribute(element, kAXRoleAttribute),
+            subrole: copyAttribute(element, kAXSubroleAttribute),
+            valueIsSettable: settable.boolValue,
+            attributeNames: Set(names as? [String] ?? [])
+        )
+    }
+
+    /// Web editors (WebKit and Chromium content-editable regions) may report a
+    /// value that is not settable but mark themselves with an editable
+    /// ancestor. Read-only text such as Terminal's scrollback has neither.
+    nonisolated static func isSupportedEditable(
+        role: String?,
+        subrole: String?,
+        valueIsSettable: Bool,
+        attributeNames: Set<String>
+    ) -> Bool {
         if subrole == "AXSecureTextField" || role == kAXSecureTextFieldSubrole as String { return false }
         let supportedRoles = [
             kAXTextFieldRole as String,
@@ -173,9 +192,7 @@ final class AXTextField: TextFieldElement {
             "AXSearchField"
         ]
         guard let role, supportedRoles.contains(role) else { return false }
-        var settable = DarwinBoolean(false)
-        AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &settable)
-        return settable.boolValue || role == kAXTextAreaRole as String || role == kAXTextFieldRole as String
+        return valueIsSettable || attributeNames.contains("AXEditableAncestor")
     }
 
     var characterCount: Int? {
