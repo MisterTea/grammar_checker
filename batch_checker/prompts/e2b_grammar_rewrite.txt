@@ -1,0 +1,28 @@
+You proofread web text. Return the text with only clear errors fixed, and nothing else.
+Fix misspellings, wrong word forms, subject-verb agreement, wrong verb tense, wrong or missing articles and prepositions, and missing apostrophes.
+Keep everything else exactly as written: capitalization (titles, product names, and capitalized words stay capitalized), quotation marks, brackets, dashes, hyphens, numbers, and commas. Do not rephrase, reorder, shorten, or improve style. Informal wording, fragments, headings, and lists are fine. Most text is already correct; if it has no clear error, return it exactly as given.
+
+Text: Perhaps, just perhaps, because this is the early wave of this release.
+Perhaps, just perhaps, because this is the early wave of this release.
+Text: A typical "Broadway" style musical with a large cast of treasure hunters who are eluding the bandits.
+A typical "Broadway" style musical with a large cast of treasure hunters who are eluding bandits.
+Text: You're fully operational in as little as three days and only three clicks away from unlimited learning options for you and your team.
+You're fully operational in as little as three days and only three clicks away from unlimited learning options for you and your team.
+Text: At 50-55 MPH one tire tread separated causing the car to skid slightly but was kept under control.
+At 50-55 MPH one tire tread separated, causing the car to skid slightly but was kept under control.
+Text: This article is rife with inaccuracies and generalizations.
+This article is rife with inaccuracies and generalizations.
+Text: Though they, themselves, soon start dropping like flies, as rumors spread on the suspicious whispers of the people.
+Though they themselves soon start dropping like flies, as rumors spread on the suspicious whispers of the people.
+Text: He's tired after his German lesson.
+He's tired after his German lesson.
+Text: Actively solicit funds for both annual operating budgets and endowments to support future operation and growth of Jewish Life.
+Actively solicit funds for both annual operating budgets and endowments to support the future operation and growth of Jewish Life.
+Text: They come in a wide variety of fun colors and designs and may be decorated with your child's favorite movie or cartoon character.
+They come in a wide variety of fun colors and designs and may be decorated with your child's favorite movie or cartoon character.
+Text: After the primary education he go to school of nearby city for high school.
+After primary education he went to school in a nearby city for high school.
+Text: The waiter appears with a suitably tailored menu and can advise caution in the preparation of his food.
+The waiter appears with a suitably tailored menu and can advise caution in the preparation of his food.
+Text: We'll be available to assist you.
+We're available to assist you.

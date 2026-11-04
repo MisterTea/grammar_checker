@@ -31,7 +31,7 @@ class StructuredSuggestionParserTest {
         assertEquals(
             "She goes because it rained.",
             StructuredSuggestionParser.apply(
-                listOf(SuggestionPass.CORRECTIONS to corrections, SuggestionPass.STYLE to style),
+                listOf(SuggestionPass.GRAMMAR to corrections, SuggestionPass.STYLE to style),
                 text
             )
         )
@@ -50,7 +50,7 @@ class StructuredSuggestionParserTest {
         assertEquals(
             text,
             StructuredSuggestionParser.apply(
-                listOf(SuggestionPass.CORRECTIONS to corrections, SuggestionPass.STYLE to style),
+                listOf(SuggestionPass.GRAMMAR to corrections, SuggestionPass.STYLE to style),
                 text
             )
         )
@@ -69,7 +69,7 @@ class StructuredSuggestionParserTest {
         assertEquals(
             "She goes due to the fact that it rained.",
             StructuredSuggestionParser.apply(
-                listOf(SuggestionPass.STYLE to style, SuggestionPass.CORRECTIONS to corrections),
+                listOf(SuggestionPass.STYLE to style, SuggestionPass.GRAMMAR to corrections),
                 text
             )
         )
@@ -127,7 +127,7 @@ class StructuredSuggestionParserTest {
         val result = SuggestionResult(
             "She go due to the fact that it rained.",
             listOf(
-                SuggestionPass.CORRECTIONS to """{"edits":[{"start":4,"length":2,"source":"go","replacement":"goes","category":"grammar","confidence":0.95,"rationale":"Corrects agreement."}]}""",
+                SuggestionPass.GRAMMAR to """{"edits":[{"start":4,"length":2,"source":"go","replacement":"goes","category":"grammar","confidence":0.95,"rationale":"Corrects agreement."}]}""",
                 SuggestionPass.STYLE to """{"edits":[{"start":7,"length":20,"source":"due to the fact that","replacement":"because","category":"style","confidence":0.95,"rationale":"Improves concision."}]}"""
             )
         )
@@ -140,5 +140,5 @@ class StructuredSuggestionParserTest {
     }
 
     private fun corrections(response: String, text: String): String =
-        StructuredSuggestionParser.apply(listOf(SuggestionPass.CORRECTIONS to response), text)
+        StructuredSuggestionParser.apply(listOf(SuggestionPass.GRAMMAR to response), text)
 }

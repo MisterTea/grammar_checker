@@ -41,6 +41,7 @@ except ImportError:
 DEFAULT_ROOT = Path("datasets/joint-prompt-search")
 SPLITS = ("search", "validation", "test")
 CATEGORIES = ("spelling", "grammar", "style")
+DISPLAY_CATEGORIES = (*CATEGORIES, "punctuation")
 
 
 def stable_bucket(value: str, buckets: int = 10) -> int:
@@ -254,7 +255,7 @@ def score_rows(
         predicted = {
             str(edit.get("category", ""))
             for edit in prediction.get("edits", [])
-        } & set(CATEGORIES)
+        } & set(DISPLAY_CATEGORIES)
         expected = example.expected_intent
         if prediction.get("error"):
             malformed += 1
@@ -356,6 +357,14 @@ def main() -> int:
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("prepare")
 
+    select_parser = subparsers.add_parser(
+        "select", help="write a deterministic balanced subset"
+    )
+    select_parser.add_argument("split", choices=SPLITS)
+    select_parser.add_argument("--per-class", type=int, default=25)
+    select_parser.add_argument("--offset", type=int, default=0)
+    select_parser.add_argument("--output", type=Path, required=True)
+
     run_parser = subparsers.add_parser("run")
     run_parser.add_argument("split", choices=SPLITS)
     run_parser.add_argument("--prompt-file", type=Path, required=True)
@@ -395,6 +404,10 @@ def main() -> int:
     selected = select_balanced(
         read_examples(split_path), args.per_class, args.offset
     )
+    if args.command == "select":
+        write_examples(args.output, selected)
+        print(f"Wrote {len(selected)} examples to {args.output}")
+        return 0
     if args.command == "run":
         output = Path(args.output)
         output.parent.mkdir(parents=True, exist_ok=True)

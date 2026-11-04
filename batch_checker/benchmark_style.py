@@ -352,7 +352,12 @@ def material_style_edit(source: str, replacement: str, rationale: str) -> bool:
     )
 
 
-THRESHOLDS = {"spelling": 0.98, "grammar": 0.95, "style": 0.90}
+THRESHOLDS = {
+    "spelling": 0.98,
+    "grammar": 0.95,
+    "punctuation": 0.95,
+    "style": 0.90,
+}
 
 
 def resolve_edit(raw: dict[str, Any], text: str) -> AcceptedEdit | None:
@@ -371,7 +376,7 @@ def resolve_edit(raw: dict[str, Any], text: str) -> AcceptedEdit | None:
     if (
         not source
         or source == replacement
-        or category not in {"spelling", "grammar", "style"}
+        or category not in THRESHOLDS
         or confidence < THRESHOLDS[category]
     ):
         return None
@@ -437,7 +442,7 @@ def accepted_edits(
     return sorted(accepted, key=lambda item: item.python_start)
 
 
-CORRECTION_CATEGORIES = frozenset({"spelling", "grammar"})
+CORRECTION_CATEGORIES = frozenset({"spelling", "grammar", "punctuation"})
 STYLE_CATEGORIES = frozenset({"style"})
 
 

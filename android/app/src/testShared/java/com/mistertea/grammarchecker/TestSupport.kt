@@ -65,7 +65,11 @@ class FakeEngine(
     ): Result<SuggestionResult> {
         checked += text
         failure(text)?.let { return Result.failure(it) }
-        val responses = mutableListOf(SuggestionPass.CORRECTIONS to corrections(text))
+        val correctionJSON = corrections(text)
+        val responses = SuggestionPass.entries
+            .filter { it != SuggestionPass.STYLE }
+            .map { it to correctionJSON }
+            .toMutableList()
         onCorrections(SuggestionResult(text, responses.toList()))
         betweenPasses(text)
         if (!styleGate.await(2, TimeUnit.MINUTES)) return Result.failure(IllegalStateException("Style was never released"))

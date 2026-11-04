@@ -85,22 +85,74 @@ class SuggestionResult(
 }
 
 object SuggestionPrompt {
-    val corrections: String = """
-        You fix spelling and grammar mistakes. Return exactly one compact, single-line JSON object and no prose.
-        Only fix words that are misspelled or sentences that are ungrammatical in standard English. If the text is already correct, return {"edits":[]}. Most text is already correct.
-        Never rewrite correct wording, change tense or number that is already correct, or improve style.
+    val grammar: String = """
+        You fix grammar mistakes. Return exactly one compact, single-line JSON object and no prose.
+        Only fix sentences that are ungrammatical in standard English: agreement, tense, verb form, articles, pronouns, and word order. If the text is already correct, return {"edits":[]}. Most text is already correct.
+        Never fix spelling, punctuation, or style, and never rewrite wording that is already grammatical.
 
         Examples:
-        Text: She go to the libary every day.
-        {"edits":[{"source":"She go","category":"grammar","rationale":"Subject-verb agreement.","replacement":"She goes","start":0,"length":6,"confidence":0.95},{"source":"libary","category":"spelling","rationale":"Misspelling.","replacement":"library","start":13,"length":6,"confidence":0.99}]}
+        Text: She go to the library every day.
+        {"edits":[{"source":"She go","category":"grammar","rationale":"Subject-verb agreement.","replacement":"She goes","start":0,"length":6,"confidence":0.95}]}
         Text: The number of people who work from home is growing.
-        {"edits":[]}
-        Text: These problems are among the crucial issues that companies face.
         {"edits":[]}
         Text: He has went home already.
         {"edits":[{"source":"has went","category":"grammar","rationale":"Past participle required after has.","replacement":"has gone","start":3,"length":8,"confidence":0.95}]}
 
-        Categories are spelling and grammar. `source` is an exact, unique, contiguous substring of the input; `start` and `length` are its UTF-16 offset and length. Name the broken rule in `rationale` before the `replacement`.
+        Category is grammar. `source` is an exact, unique, contiguous substring of the input; `start` and `length` are its UTF-16 offset and length. Name the broken rule in `rationale` before the `replacement`.
+    """.trimIndent()
+
+    val punctuation: String = """
+        You fix punctuation. Return exactly one compact, single-line JSON object and no prose.
+        Fix only punctuation that makes a sentence incorrect: comma splices, missing or extra commas that join or split clauses wrongly, a missing comma after an opening interjection or reply (Hey, Hi, Hello, Oh, Well, Yes, No), missing apostrophes in contractions, and missing question marks on direct questions. If the punctuation is already acceptable, return {"edits":[]}. Most text is already correct.
+        A comma splice is two complete sentences, or a sentence and a command such as "please call me", joined only by a comma. Replace that comma with a period and capitalize the next word.
+        Check the first word of every sentence. An opening interjection is a word such as Hey, Hi, Hello, Oh, Well, Okay, Sure, Yes, or No that starts a sentence and runs straight into the rest of the sentence ("Hi I wanted", "Oh I forgot", "Hey can you"). Add a comma after it. Do not add a comma between a greeting and a name ("Hi Maria", "Hey Sam!"), or when the word is part of a phrase ("No one", "Well done", "Oh no").
+        Do not add a period to the end of a sentence. Do not change commas in lists, commas after introductory words ("However,", "When you arrive,", "Sorry,"), commas before a name ("Thanks, Maria"), commas before and, but, or, so, or yet, or quotation style. Never fix spelling, grammar, or wording beyond the capital letter after a new period.
+
+        Examples:
+        Text: Zijun has the exams, please visit him.
+        {"edits":[{"source":", please","category":"punctuation","rationale":"Comma splice joins two complete sentences.","replacement":". Please","start":19,"length":8,"confidence":0.95}]}
+        Text: When you arrive, call me.
+        {"edits":[]}
+        Text: Yes we can meet tomorrow.
+        {"edits":[{"source":"Yes we","category":"punctuation","rationale":"An opening interjection needs a comma.","replacement":"Yes, we","start":0,"length":6,"confidence":0.95}]}
+        Text: Oh I missed your call.
+        {"edits":[{"source":"Oh I","category":"punctuation","rationale":"An opening interjection needs a comma.","replacement":"Oh, I","start":0,"length":4,"confidence":0.95}]}
+        Text: No one has the key.
+        {"edits":[]}
+        Text: Hey Sam! Can you call me?
+        {"edits":[]}
+        Text: Thanks for waiting. Sure I can help.
+        {"edits":[{"source":"Sure I","category":"punctuation","rationale":"An opening interjection needs a comma.","replacement":"Sure, I","start":20,"length":6,"confidence":0.95}]}
+        Text: Its time to leave.
+        {"edits":[{"source":"Its","category":"punctuation","rationale":"Contraction needs an apostrophe.","replacement":"It's","start":0,"length":3,"confidence":0.95}]}
+        Text: Hi Maria, thanks for the notes.
+        {"edits":[]}
+        Text: Hello we moved the meeting.
+        {"edits":[{"source":"Hello we","category":"punctuation","rationale":"An opening interjection needs a comma.","replacement":"Hello, we","start":0,"length":8,"confidence":0.95}]}
+        Text: I finished the draft, and Sam reviewed it.
+        {"edits":[]}
+        Text: Please send the file, the agenda, and the notes.
+        {"edits":[]}
+        Text: Where did you put the keys
+        {"edits":[{"source":"keys","category":"punctuation","rationale":"A direct question needs a question mark.","replacement":"keys?","start":22,"length":4,"confidence":0.95}]}
+
+        Category is punctuation. `source` is an exact, unique, contiguous substring of the input; `start` and `length` are its UTF-16 offset and length. Name the broken rule in `rationale` before the `replacement`.
+    """.trimIndent()
+
+    val spelling: String = """
+        You fix spelling mistakes. Return exactly one compact, single-line JSON object and no prose.
+        Only replace a word that is misspelled. If every word is spelled correctly, return {"edits":[]}. Most text is already correct.
+        Never fix grammar, punctuation, or style, and never replace a correctly spelled word with a synonym.
+
+        Examples:
+        Text: She goes to the libary every day.
+        {"edits":[{"source":"libary","category":"spelling","rationale":"Misspelling.","replacement":"library","start":16,"length":6,"confidence":0.99}]}
+        Text: The number of people who work from home is growing.
+        {"edits":[]}
+        Text: I recieve teh mail.
+        {"edits":[{"source":"recieve","category":"spelling","rationale":"Misspelling.","replacement":"receive","start":2,"length":7,"confidence":0.99},{"source":"teh","category":"spelling","rationale":"Misspelling.","replacement":"the","start":10,"length":3,"confidence":0.99}]}
+
+        Category is spelling. `source` is an exact, unique, contiguous substring of the input; `start` and `length` are its UTF-16 offset and length. Name the broken rule in `rationale` before the `replacement`.
     """.trimIndent()
 
     val style: String = """
@@ -117,7 +169,7 @@ object SuggestionPrompt {
         Do not:
         - Rewrite ordinary questions or requests. "Where did you find that?", "Have you tried X?", and "Did you need Y?" are already polite; do not turn them into "Could you..." phrasing.
         - Flag friendly greetings, thanks, apologies, or emoticons.
-        - Correct spelling or grammar alone; another checker handles those.
+        - Correct spelling, grammar, or punctuation alone; another checker handles those.
         - Change names, facts, technical terms, or the request itself.
 
         Rules:
@@ -129,12 +181,14 @@ object SuggestionPrompt {
 }
 
 /**
- * One model call per pass. Each pass contributes only its own categories:
- * rule-first corrections for spelling and grammar, and a separate
- * tone prompt for style.
+ * One model call per pass. Grammar, punctuation, and spelling each return
+ * only their own category; style is a separate tone check. Spelling is last
+ * among the corrections, so a check can show them before style finishes.
  */
 enum class SuggestionPass(val system: String, val categories: Set<String>) {
-    CORRECTIONS(SuggestionPrompt.corrections, setOf("spelling", "grammar")),
+    GRAMMAR(SuggestionPrompt.grammar, setOf("grammar")),
+    PUNCTUATION(SuggestionPrompt.punctuation, setOf("punctuation")),
+    SPELLING(SuggestionPrompt.spelling, setOf("spelling")),
     STYLE(SuggestionPrompt.style, setOf("style"));
 
     /** The fixed part of every request, cacheable as a prompt prefix. */
@@ -207,7 +261,7 @@ object StructuredSuggestionParser {
             val confidence = raw.optDouble("confidence", 0.0)
             val threshold = when (category) {
                 "spelling" -> 0.98
-                "grammar" -> 0.95
+                "grammar", "punctuation" -> 0.95
                 "style" -> 0.90
                 else -> continue
             }

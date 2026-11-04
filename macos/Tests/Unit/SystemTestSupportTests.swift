@@ -37,7 +37,7 @@ final class ScriptedRuntimeTests: XCTestCase {
 
         let prompt = SuggestionPrompt.user(text: "teh store")
         let corrections = try SuggestionParser.parse(
-            try await runtime.generate(system: SuggestionPass.corrections.system, prompt: prompt)
+            try await runtime.generate(system: SuggestionPass.spelling.system, prompt: prompt)
         )
         let style = try SuggestionParser.parse(try await runtime.generate(system: SuggestionPass.style.system, prompt: prompt))
         let unmatched = try await runtime.generate(system: SuggestionPass.style.system, prompt: "nothing")
@@ -47,7 +47,7 @@ final class ScriptedRuntimeTests: XCTestCase {
 
         let lines = try String(contentsOf: log, encoding: .utf8).split(separator: "\n")
         XCTAssertEqual(lines.count, 3)
-        XCTAssertTrue(lines[0].hasPrefix("corrections\t"))
+        XCTAssertTrue(lines[0].hasPrefix("spelling\t"))
         XCTAssertTrue(lines[0].hasSuffix("teh store"))
         XCTAssertTrue(lines[1].hasPrefix("style\t"))
 

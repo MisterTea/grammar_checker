@@ -62,7 +62,7 @@ class LiteRtGrammarCheckerTest {
     @Test
     fun sendsEachPassWithTheMacOsPromptsAndReportsCorrectionsFirst() {
         runtime.response = { system ->
-            if (system == SuggestionPass.CORRECTIONS.system) {
+            if (system == SuggestionPass.GRAMMAR.system) {
                 """{"edits":[{"source":"She go","replacement":"She goes","category":"grammar","confidence":0.97}]}"""
             } else {
                 """{"edits":[]}"""

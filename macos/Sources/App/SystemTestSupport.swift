@@ -89,7 +89,8 @@ final class ScriptedRuntime: TextGenerating {
     }
 
     struct Rule: Codable {
-        /// "corrections" or "style"; nil matches both.
+        /// "grammar", "punctuation", "spelling", or "style". "corrections"
+        /// matches every pass except style, and nil matches every pass.
         var pass: String?
         var contains: String
         var edits: [Edit]?
@@ -112,6 +113,7 @@ final class ScriptedRuntime: TextGenerating {
 
     private let scriptURL: URL
     private let requestLogURL: URL?
+    private let logLock = NSLock()
     private(set) var isReady = false
 
     init(scriptURL: URL, requestLogURL: URL? = nil) {
@@ -128,18 +130,37 @@ final class ScriptedRuntime: TextGenerating {
 
     func generate(system: String, prompt: String) async throws -> String {
         guard isReady else { throw ScriptError(message: "scripted runtime is not loaded") }
-        let pass = system == SuggestionPass.style.system ? "style"
-            : system == SuggestionPass.splices.system ? "splices" : "corrections"
+        let pass = SuggestionPass.allCases.first { $0.system == system }?.name ?? "grammar"
         log("\(pass)\t\(prompt.replacingOccurrences(of: "\n", with: "\\n"))")
-        // Scripted edits are corrections or style; the splice pass finds none.
-        guard pass != "splices" else { return #"{"splices":[]}"# }
         let rule = try loadScript().rules.first { rule in
-            (rule.pass == nil || rule.pass == pass) && prompt.contains(rule.contains)
+            let named = rule.pass == nil || rule.pass == pass || (rule.pass == "corrections" && pass != "style")
+            return named && prompt.contains(rule.contains)
         }
         if let delay = rule?.delayMs { try await Task.sleep(for: .milliseconds(delay)) }
         if let error = rule?.error { throw ScriptError(message: error) }
         let data = try JSONEncoder().encode(["edits": rule?.edits ?? []])
-        return String(decoding: data, as: UTF8.self)
+        let output = String(decoding: data, as: UTF8.self)
+        guard system == SuggestionPass.grammar.system else { return output }
+        return Self.rewrite(String(prompt.dropFirst(GrammarRewrite.user("").count)), applying: output)
+    }
+
+    /// Scripted runtimes approve every rewrite.
+    func yesProbability(system: String, prompt: String, answer: String, question: String) async throws -> Double {
+        1
+    }
+
+    /// The grammar pass expects rewritten text: `output`'s edits applied to
+    /// whole words of `text`, or `output` itself if it is not an edits envelope.
+    static func rewrite(_ text: String, applying output: String) -> String {
+        guard let edits = try? SuggestionParser.parse(output) else { return output }
+        var rewritten = text
+        for edit in edits {
+            let word = #"(?<!\w)"# + NSRegularExpression.escapedPattern(for: edit.source) + #"(?!\w)"#
+            if let range = rewritten.range(of: word, options: .regularExpression) {
+                rewritten.replaceSubrange(range, with: edit.replacement)
+            }
+        }
+        return rewritten
     }
 
     func unload() {
@@ -152,6 +173,8 @@ final class ScriptedRuntime: TextGenerating {
 
     private func log(_ line: String) {
         guard let requestLogURL else { return }
+        logLock.lock()
+        defer { logLock.unlock() }
         let data = Data((line + "\n").utf8)
         if let handle = try? FileHandle(forWritingTo: requestLogURL) {
             defer { try? handle.close() }

@@ -26,11 +26,13 @@ final class GemmaGrammarCheckerTests: XCTestCase {
         let checker = GemmaGrammarChecker { generator }
         var early: SuggestionResult?
         let result = try await checker.checkGrammar("  Teh cat.\n") { early = $0 }
-        XCTAssertEqual(generator.calls.map(\.system), [GrammarPrompt.corrections, GrammarPrompt.style])
+        XCTAssertEqual(generator.calls.map(\.system), [
+            GrammarPrompt.grammar, GrammarPrompt.punctuation, GrammarPrompt.spelling, GrammarPrompt.style
+        ])
         XCTAssertEqual(generator.calls.first?.user, "Analyze this text:\nTeh cat.")
-        XCTAssertEqual(early?.outputs.map(\.0), [.corrections])
+        XCTAssertEqual(early?.outputs.map(\.0), [.grammar, .punctuation, .spelling])
         XCTAssertEqual(try early?.revised(), "The cat.")
-        XCTAssertEqual(result.outputs.map(\.0), [.corrections, .style])
+        XCTAssertEqual(result.outputs.map(\.0), [.grammar, .punctuation, .spelling, .style])
         XCTAssertEqual(try result.revised(), "The cat.")
     }
 
@@ -73,9 +75,9 @@ final class GemmaGrammarCheckerTests: XCTestCase {
         async let second = checker.checkGrammar("Teh two.")
         async let third = checker.checkGrammar("Teh three.")
         _ = try await (first, second, third)
-        XCTAssertEqual(generator.calls.count, 6)
+        XCTAssertEqual(generator.calls.count, 12)
         XCTAssertEqual(generator.maxInFlight, 1)
-        for pair in stride(from: 0, to: 6, by: 2) {
+        for pair in stride(from: 0, to: 12, by: 4) {
             XCTAssertEqual(generator.calls[pair].user, generator.calls[pair + 1].user, "A check's passes stay together")
         }
     }

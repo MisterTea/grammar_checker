@@ -46,7 +46,7 @@ class HostLlamaGrammarChecker(
             }
             responses += pass to generate(pass.system, pass.userPrompt(text))
             Log.i(TAG, "$pass response: ${responses.last().second}")
-            if (pass == SuggestionPass.CORRECTIONS) {
+            if (pass == SuggestionPass.SPELLING) {
                 onCorrections(SuggestionResult(text, responses.toList()))
             }
         }

@@ -56,9 +56,9 @@ methods, clear stale entries with
 1. Launch GrammarChecker from Xcode or a signed Applications-folder build.
 2. Approve the Accessibility prompt in System Settings → Privacy & Security →
    Accessibility.
-3. Keep checking enabled. The app downloads Gemma 4 E4B Instruct Q4_K_M
-   (4,977,171,584 bytes), displays progress, verifies SHA-256
-   `85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87`,
+3. Keep checking enabled. The app downloads Gemma 4 E2B Instruct Q4_K_M
+   (3,106,738,272 bytes), displays progress, verifies SHA-256
+   `740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8`,
    and atomically installs it under
    `~/Library/Application Support/GrammarChecker/`.
 4. Focus a supported text field and pause typing for about one second.
@@ -73,9 +73,35 @@ For a command-line model install, run:
 ./scripts/fetch_model.sh
 ```
 
-The GGUF is from `unsloth/gemma-4-E4B-it-GGUF` at pinned revision
-`bfc15c382204943c3a8fff0c750b94ae2364d7a3`. Review and comply with the Gemma
+The GGUF is from `unsloth/gemma-4-E2B-it-GGUF` at pinned revision
+`0314792d7f1f7e229411f620751375812bb9faf2`. Review and comply with the Gemma
 license before redistribution.
+
+## Hybrid checking pipeline
+
+Spelling is checked immediately with `NSSpellChecker`, including the user's
+preferred languages, learned words, and ignored words. The word containing the
+caret is suppressed while it may still be incomplete. Gemma checks grammar and
+punctuation concurrently after the typing debounce. Only after those results
+are displayed does the app request the yellow tone/style pass.
+
+The grammar pass runs without reasoning. Gemma rewrites the text with clear
+errors fixed and is then asked, in the same conversation, whether the rewrite
+actually fixes a clear error. The rewrite's word-level changes are shown only
+if "Yes" has a probability of at least 0.7; changes that only touch
+punctuation, capitalization, or a misspelled word are left to the other
+passes. On the 400-example app benchmark this scores grammar F0.5 0.557 with
+4% clean false positives at 0.75 s p50 and 2.0 s p95, against 0.534 and
+6.7 s/17.3 s for the structured pass with reasoning. The follow-up is what
+keeps false positives down: without it the rewrite flags 18% of clean
+sentences. See `batch_checker/grammar_rewrite.py`.
+
+This keeps first feedback independent of model generation for misspellings,
+reduces llama.cpp from four context slots to two, and prevents style inference
+from delaying objective corrections. The E2B model remains selected over E4B:
+the held-out app benchmark gives E2B substantially better grammar accuracy,
+while loading separate E2B and E4B models would exceed the download budget and
+add model-swap latency.
 
 ## Tests
 

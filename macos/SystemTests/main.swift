@@ -474,43 +474,42 @@ struct Scenario {
 
 let sheGo = "She go to teh store due to the fact that it rained."
 let sheGoRules: [Script.Rule] = [
-    .init(pass: "corrections", contains: "She go to teh", edits: [grammar("She go", "She goes"), spelling("teh", "the")]),
-    .init(pass: "corrections", contains: "She go to the", edits: [grammar("She go", "She goes")]),
-    .init(pass: "corrections", contains: "She goes to teh", edits: [spelling("teh", "the")]),
+    .init(pass: "grammar", contains: "She go to teh", edits: [grammar("go", "goes")]),
+    .init(pass: "grammar", contains: "She go to the", edits: [grammar("go", "goes")]),
     .init(pass: "style", contains: "due to the fact that", edits: [style("due to the fact that", "because")])
 ]
 
 let scenarios: [Scenario] = [
     Scenario("corrections_appear_before_style") { h in
         var rules = sheGoRules
-        rules[3].delayMs = 2_500
+        rules[2].delayMs = 2_500
         try h.launchChecker(script: Script(rules: rules))
         try h.focus("singleLineField", text: sheGo)
-        let early = try h.waitForUnderlines(["She go", "teh"])
+        let early = try h.waitForUnderlines(["go", "teh"])
         try expect(early.map(\.category).sorted() == ["grammar", "spelling"], "Unexpected categories \(early)")
-        try h.waitForUnderlines(["She go", "teh", "due to the fact that"])
+        try h.waitForUnderlines(["go", "teh", "due to the fact that"])
         try expect(h.underlines.first { $0.source == "due to the fact that" }?.category == "style", "Style underline missing")
     },
 
     Scenario("click_accept_applies_fix_and_rechecks") { h in
         try h.launchChecker(script: Script(rules: sheGoRules))
         try h.focus("singleLineField", text: sheGo)
-        try h.waitForUnderlines(["She go", "teh", "due to the fact that"])
+        try h.waitForUnderlines(["go", "teh", "due to the fact that"])
         try h.clickCard("teh", "Accept")
         try waitFor("the fix in the field") {
             try h.text(of: "singleLineField") == "She go to the store due to the fact that it rained." ? true : nil
         }
         try h.waitForCheck(of: "She go to the store")
-        try h.waitForUnderlines(["She go", "due to the fact that"])
+        try h.waitForUnderlines(["go", "due to the fact that"])
     },
 
     Scenario("card_shows_the_suggestion") { h in
         try h.launchChecker(script: Script(rules: sheGoRules))
         try h.focus("singleLineField", text: sheGo)
-        click(try h.underline("She go").center)
+        click(try h.underline("go").center)
         try waitFor("card labels", timeout: 5) {
             let labels = h.cardLabels()
-            return labels.contains("Grammar") && labels.contains("She go  →  She goes")
+            return labels.contains("Grammar") && labels.contains("go  →  goes")
                 && labels.contains("Subject-verb agreement") ? true : nil
         }
         click(CGPoint(x: 5, y: 400))
@@ -520,7 +519,7 @@ let scenarios: [Scenario] = [
     Scenario("hover_opens_card_and_dismiss_persists") { h in
         try h.launchChecker(script: Script(rules: sheGoRules))
         try h.focus("singleLineField", text: sheGo)
-        let target = try h.underline("She go")
+        let target = try h.underline("go")
         moveMouse(to: target.center)
         let dismiss = try waitFor("a hover card", timeout: 4) { h.cardButton("Dismiss") }
         guard let frame = frame(dismiss) else { throw Failure("Dismiss has no frame") }
@@ -534,12 +533,9 @@ let scenarios: [Scenario] = [
     },
 
     Scenario("recheck_after_apply_finds_missed_error") { h in
-        try h.launchChecker(script: Script(rules: [
-            .init(pass: "corrections", contains: "recieve teh", edits: [spelling("teh", "the")]),
-            .init(pass: "corrections", contains: "recieve the", edits: [spelling("recieve", "receive")])
-        ]))
+        try h.launchChecker(script: Script(rules: []))
         try h.focus("singleLineField", text: "I recieve teh mail daily.")
-        try h.waitForUnderlines(["teh"])
+        try h.waitForUnderlines(["recieve", "teh"])
         try h.clickCard("teh", "Accept")
         try h.waitForUnderlines(["recieve"])
         try h.clickCard("recieve", "Accept")
@@ -553,21 +549,20 @@ let scenarios: [Scenario] = [
         for index in rules.indices { rules[index].delayMs = 1_500 }
         try h.launchChecker(script: Script(rules: rules))
         try h.focus("singleLineField", text: sheGo)
-        try h.waitForUnderlines(["She go", "teh", "due to the fact that"], timeout: 15)
+        try h.waitForUnderlines(["go", "teh", "due to the fact that"], timeout: 15)
 
         try h.typeAtEnd("singleLineField", " Yes")
         pause(0.3)
-        try expect(h.underlinedSources == ["She go", "due to the fact that", "teh"],
+        try expect(h.underlinedSources == ["go", "due to the fact that", "teh"],
                    "Typing elsewhere dropped underlines: \(h.underlinedSources)")
 
         let edited = try h.text(of: "singleLineField").replacingOccurrences(of: "teh", with: "tehh")
         try h.setText("singleLineField", edited)
-        try h.waitForUnderlines(["She go", "due to the fact that"], timeout: 3)
+        try h.waitForUnderlines(["go", "due to the fact that"], timeout: 3)
     },
 
     Scenario("multi_line_text_view") { h in
         try h.launchChecker(script: Script(rules: [
-            .init(pass: "corrections", contains: "teh report", edits: [spelling("teh", "the")]),
             .init(pass: "style", contains: "Due to the fact that", edits: [style("Due to the fact that", "Because")])
         ]))
         let text = "Due to the fact that teh report is long,\nit is hard to read."
@@ -599,25 +594,25 @@ let scenarios: [Scenario] = [
     Scenario("focus_and_app_switches_hide_underlines") { h in
         try h.launchChecker(script: Script(rules: sheGoRules))
         try h.focus("singleLineField", text: sheGo)
-        try h.waitForUnderlines(["She go", "teh", "due to the fact that"])
+        try h.waitForUnderlines(["go", "teh", "due to the fact that"])
         let checks = h.requests.count
 
         try h.focusOnly("multiLineField")
         try h.waitForUnderlines([])
         try h.focusOnly("singleLineField")
-        try h.waitForUnderlines(["She go", "teh", "due to the fact that"])
+        try h.waitForUnderlines(["go", "teh", "due to the fact that"])
         try expect(h.requests.count == checks, "Refocusing the same text should reuse cached results")
 
         NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate()
         try h.waitForUnderlines([])
         try h.activateFixture()
-        try h.waitForUnderlines(["She go", "teh", "due to the fact that"])
+        try h.waitForUnderlines(["go", "teh", "due to the fact that"])
     },
 
     Scenario("turning_off_and_on_from_the_menu") { h in
         try h.launchChecker(script: Script(rules: sheGoRules))
         try h.focus("singleLineField", text: sheGo)
-        try h.waitForUnderlines(["She go", "teh", "due to the fact that"])
+        try h.waitForUnderlines(["go", "teh", "due to the fact that"])
 
         try h.pressMenuItem("Turn GrammarChecker Off")
         let off = try waitFor("checking to turn off") { () -> AppState? in
@@ -634,15 +629,15 @@ let scenarios: [Scenario] = [
         try h.pressMenuItem("Turn GrammarChecker On")
         try waitFor("the model to reload") { (try? h.readState())?.modelState == "GrammarChecker is ready" ? true : nil }
         try h.activateFixture()
-        try h.waitForUnderlines(["She go", "teh", "due to the fact that"])
+        try h.waitForUnderlines(["go", "teh", "due to the fact that"])
     },
 
     Scenario("turning_an_app_off_from_the_card_gear") { h in
         try h.launchChecker(script: Script(rules: sheGoRules))
         try h.focus("singleLineField", text: sheGo)
-        try h.waitForUnderlines(["She go", "teh", "due to the fact that"])
+        try h.waitForUnderlines(["go", "teh", "due to the fact that"])
 
-        click(try h.underline("She go").center)
+        click(try h.underline("go").center)
         let gear = try waitFor("the card's gear", timeout: 5) { () -> AXUIElement? in
             guard let app = try? h.checkerApp() else { return nil }
             return find(app) {
@@ -675,7 +670,7 @@ let scenarios: [Scenario] = [
         AXUIElementPerformAction(turnOn, kAXPressAction as CFString)
         try h.activateFixture()
         try h.waitForCheck(of: "More.")
-        try h.waitForUnderlines(["She go", "teh", "due to the fact that"])
+        try h.waitForUnderlines(["go", "teh", "due to the fact that"])
     },
 
     Scenario("failed_check_recovers_on_the_next_edit") { h in
@@ -687,7 +682,7 @@ let scenarios: [Scenario] = [
 
         try h.setScript(Script(rules: sheGoRules))
         try h.setText("singleLineField", sheGo + " Again.")
-        try h.waitForUnderlines(["She go", "teh", "due to the fact that"])
+        try h.waitForUnderlines(["go", "teh", "due to the fact that"])
     },
 
     // Live-model scenarios use the downloaded Gemma model, so they assert

@@ -36,6 +36,9 @@ protocol TextGenerating: AnyObject {
     var isReady: Bool { get }
     func load(modelURL: URL) async throws
     func generate(system: String, prompt: String) async throws -> String
+    /// Asks `question` after `answer` in the same conversation and returns
+    /// the probability of "Yes" against "No".
+    func yesProbability(system: String, prompt: String, answer: String, question: String) async throws -> Double
     func unload()
 }
 
@@ -117,13 +120,23 @@ final class ModelManager {
     /// Restarts a runtime that stopped after loading (for example, a crashed
     /// llama-server) and retries, so checking resumes without user action.
     func generate(system: String, prompt: String) async throws -> String {
+        try await withRuntime { try await $0.generate(system: system, prompt: prompt) }
+    }
+
+    func yesProbability(system: String, prompt: String, answer: String, question: String) async throws -> Double {
+        try await withRuntime {
+            try await $0.yesProbability(system: system, prompt: prompt, answer: answer, question: question)
+        }
+    }
+
+    private func withRuntime<T>(_ body: (TextGenerating) async throws -> T) async throws -> T {
         guard state == .ready else { throw ModelError.notReady }
         if !runtime.isReady { try await restartRuntime() }
         do {
-            return try await runtime.generate(system: system, prompt: prompt)
+            return try await body(runtime)
         } catch where !(error is CancellationError) && !runtime.isReady && state == .ready {
             try await restartRuntime()
-            return try await runtime.generate(system: system, prompt: prompt)
+            return try await body(runtime)
         }
     }
 

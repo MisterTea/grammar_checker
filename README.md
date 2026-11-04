@@ -482,6 +482,79 @@ text.
 BEA-60K corrected references are not used as polished controls because they
 can retain unrelated grammar errors.
 
+### Hybrid macOS accuracy and latency
+
+The macOS app uses a staged pipeline:
+
+1. `NSSpellChecker` returns dictionary-aware spelling corrections immediately
+   and suppresses the word still being typed.
+2. Gemma E2B runs grammar and punctuation concurrently in two llama.cpp slots.
+3. The yellow tone/style pass starts only after correction feedback is shown.
+
+E2B remains the selected grammar provider for this release. The repository's
+held-out app benchmark measures E2B grammar F0.5 at 0.774 with 4% joint clean
+false positives, versus 0.589 and 8% for E4B. The specialized 60M T5 model is
+still a useful rewrite baseline (CoNLL-14 F0.5 0.5828), and
+`batch_checker/run_gector_matrix.py` provides a persistent JSON-lines adapter
+for PyTorch, ONNX, or Core ML GECToR implementations. Neither replaces E2B in
+the app until it is measured on the same short-text controls with exact spans,
+target-Mac p95 latency, and a redistributable runtime/model license.
+
+The production-path bakeoff also ran 400 balanced validation examples for
+accuracy and 100 for target-Mac latency. With correction output capped at 160
+tokens, E2B grammar measured F0.5 0.504 (precision 0.468, recall 0.730) and 5%
+clean FPR on the larger control set. On the latency subset, grammar p50/p95 was
+0.401/2.816 seconds and punctuation was 0.404/2.719 seconds. The GGUF is
+3.107 GB and the two-slot llama.cpp process used about 3.47 GB RSS. These
+short-text structured-edit scores are not interchangeable with the full
+rewrite scores above.
+
+Record category accuracy, request latency, model size, and live server memory:
+
+```bash
+uv run python batch_checker/report_hybrid_baseline.py \
+  runs/joint-search/litert/validation/examples-100.jsonl RUN_DIRECTORY \
+  --model "$HOME/Library/Application Support/GrammarChecker/gemma-4-E2B-it-Q4_K_M.gguf" \
+  --pid LLAMA_SERVER_PID --output runs/hybrid-bakeoff/baseline.json
+
+uv run python batch_checker/score_hybrid_run.py \
+  EXAMPLES_JSONL RUN_DIRECTORY --output RUN_DIRECTORY/report.json
+```
+
+Every platform benchmark row now records `latency_ms`. Candidate selection is
+gate-first—local measurement, p95 at most three seconds, clean FPR at most 5%,
+and model size at most 5 GB—then chooses the highest grammar F0.5:
+
+```bash
+uv run python batch_checker/select_grammar_candidate.py candidates.json
+```
+
+Diffusion language models are not currently a release candidate: available
+speed results depend on large NVIDIA deployments and do not establish local
+Apple-Silicon GEC quality or latency. A token-edit tagger remains the lower-risk
+specialized experiment.
+
+### Hybrid training corpus
+
+`batch_checker/build_hybrid_corpus.py` builds deterministic train, validation,
+and test JSONL with exact character edits and source provenance. It corrupts
+clean text with inspectable agreement, article, verb-form, punctuation, and
+capitalization rules; ordinary spelling is left to `NSSpellChecker`.
+
+```bash
+uv run python batch_checker/build_hybrid_corpus.py \
+  datasets/hybrid-training/manifest.json \
+  datasets/hybrid-training/prepared \
+  --identity-ratio 0.5 --variants-per-text 2
+```
+
+The split is assigned from the original clean document before variants are
+created, preventing leakage. Identity examples calibrate abstention. Manifests
+must name every source, license, and commercial-use status; research-only
+sources are rejected unless `--allow-research-only` is explicit. Synthetic
+pretraining should be followed by licensed human-edited fine-tuning and clean
+text calibration rather than replacing real evaluation with synthetic data.
+
 Concise-Lite is CC BY 4.0. IteraTeR is distributed for research by its authors;
 review its upstream terms before redistribution or commercial use. The
 optional `iterater-style` split is not part of `style-core`, because its label

@@ -47,7 +47,7 @@ def style_reasons_from(path: Path) -> set[str]:
 
 class CrossPlatformPromptParityTests(unittest.TestCase):
     def test_android_ios_and_macos_use_identical_prompts(self) -> None:
-        for name in ("corrections", "style"):
+        for name in ("grammar", "punctuation", "spelling", "style"):
             benchmarked = (
                 (ROOT / f"batch_checker/prompts/e2b_{name}.txt")
                 .read_text(encoding="utf-8")
@@ -55,6 +55,12 @@ class CrossPlatformPromptParityTests(unittest.TestCase):
             )
             for path in PLATFORM_PATHS:
                 self.assertEqual(prompt_from(path, name), benchmarked, (path, name))
+
+    def test_macos_grammar_rewrite_prompts_match_benchmark(self) -> None:
+        macos = ROOT / "macos/Sources/Suggestions/SuggestionEngine.swift"
+        for name, swift_name in (("grammar_rewrite", "grammarRewrite"), ("grammar_check", "grammarCheck")):
+            benchmarked = (ROOT / f"batch_checker/prompts/e2b_{name}.txt").read_text(encoding="utf-8").strip()
+            self.assertEqual(prompt_from(macos, swift_name), benchmarked, name)
 
     def test_style_reasons_match_benchmark_scorer(self) -> None:
         expected = style_reasons_from(ROOT / "batch_checker/benchmark_style.py")

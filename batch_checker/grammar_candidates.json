@@ -1,0 +1,29 @@
+[
+  {
+    "name": "Gemma 4 E2B Q4_K_M structured edits",
+    "local_measurement": true,
+    "grammar_f0_5": 0.5041436464,
+    "p95_ms": 2815.63,
+    "clean_false_positive_rate": 0.05,
+    "model_bytes": 3106738272,
+    "notes": "400-example accuracy/control run and 100-example target-Mac latency run; 160 correction output tokens"
+  },
+  {
+    "name": "Unbabel gec-t5_small",
+    "local_measurement": false,
+    "grammar_f0_5": 0.5828,
+    "p95_ms": null,
+    "clean_false_positive_rate": null,
+    "model_bytes": null,
+    "notes": "Local CoNLL-14 rewrite score; not yet measured with app controls or a redistributable macOS runtime"
+  },
+  {
+    "name": "GECToR XLNet",
+    "local_measurement": false,
+    "grammar_f0_5": 0.653,
+    "p95_ms": null,
+    "clean_false_positive_rate": null,
+    "model_bytes": null,
+    "notes": "Published CoNLL-14 result, not a target-Mac measurement"
+  }
+]

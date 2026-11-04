@@ -3,6 +3,7 @@ import Foundation
 enum SuggestionCategory: String, Codable, CaseIterable {
     case spelling
     case grammar
+    case punctuation
     case style
 
     var isCorrection: Bool { self != .style }
@@ -72,22 +73,111 @@ private struct SuggestionEnvelope: Codable {
 }
 
 enum SuggestionPrompt {
-    static let corrections = """
-    You fix spelling and grammar mistakes. Return exactly one compact, single-line JSON object and no prose.
-    Only fix words that are misspelled or sentences that are ungrammatical in standard English. If the text is already correct, return {"edits":[]}. Most text is already correct.
-    Never rewrite correct wording, change tense or number that is already correct, or improve style.
+    static let grammar = """
+    You fix grammar mistakes. Return exactly one compact, single-line JSON object and no prose.
+    Only fix sentences that are ungrammatical in standard English: agreement, tense, verb form, articles, pronouns, and word order. If the text is already correct, return {"edits":[]}. Most text is already correct.
+    Never fix spelling, punctuation, or style, and never rewrite wording that is already grammatical.
 
     Examples:
-    Text: She go to the libary every day.
-    {"edits":[{"source":"She go","category":"grammar","rationale":"Subject-verb agreement.","replacement":"She goes","start":0,"length":6,"confidence":0.95},{"source":"libary","category":"spelling","rationale":"Misspelling.","replacement":"library","start":13,"length":6,"confidence":0.99}]}
+    Text: She go to the library every day.
+    {"edits":[{"source":"She go","category":"grammar","rationale":"Subject-verb agreement.","replacement":"She goes","start":0,"length":6,"confidence":0.95}]}
     Text: The number of people who work from home is growing.
-    {"edits":[]}
-    Text: These problems are among the crucial issues that companies face.
     {"edits":[]}
     Text: He has went home already.
     {"edits":[{"source":"has went","category":"grammar","rationale":"Past participle required after has.","replacement":"has gone","start":3,"length":8,"confidence":0.95}]}
 
-    Categories are spelling and grammar. `source` is an exact, unique, contiguous substring of the input; `start` and `length` are its UTF-16 offset and length. Name the broken rule in `rationale` before the `replacement`.
+    Category is grammar. `source` is an exact, unique, contiguous substring of the input; `start` and `length` are its UTF-16 offset and length. Name the broken rule in `rationale` before the `replacement`.
+    """
+
+    /// The macOS grammar pass rewrites the text (`GrammarRewrite`); `grammar`
+    /// is kept for the other platforms' structured pass.
+    static let grammarRewrite = """
+    You proofread web text. Return the text with only clear errors fixed, and nothing else.
+    Fix misspellings, wrong word forms, subject-verb agreement, wrong verb tense, wrong or missing articles and prepositions, and missing apostrophes.
+    Keep everything else exactly as written: capitalization (titles, product names, and capitalized words stay capitalized), quotation marks, brackets, dashes, hyphens, numbers, and commas. Do not rephrase, reorder, shorten, or improve style. Informal wording, fragments, headings, and lists are fine. Most text is already correct; if it has no clear error, return it exactly as given.
+
+    Text: Perhaps, just perhaps, because this is the early wave of this release.
+    Perhaps, just perhaps, because this is the early wave of this release.
+    Text: A typical "Broadway" style musical with a large cast of treasure hunters who are eluding the bandits.
+    A typical "Broadway" style musical with a large cast of treasure hunters who are eluding bandits.
+    Text: You're fully operational in as little as three days and only three clicks away from unlimited learning options for you and your team.
+    You're fully operational in as little as three days and only three clicks away from unlimited learning options for you and your team.
+    Text: At 50-55 MPH one tire tread separated causing the car to skid slightly but was kept under control.
+    At 50-55 MPH one tire tread separated, causing the car to skid slightly but was kept under control.
+    Text: This article is rife with inaccuracies and generalizations.
+    This article is rife with inaccuracies and generalizations.
+    Text: Though they, themselves, soon start dropping like flies, as rumors spread on the suspicious whispers of the people.
+    Though they themselves soon start dropping like flies, as rumors spread on the suspicious whispers of the people.
+    Text: He's tired after his German lesson.
+    He's tired after his German lesson.
+    Text: Actively solicit funds for both annual operating budgets and endowments to support future operation and growth of Jewish Life.
+    Actively solicit funds for both annual operating budgets and endowments to support the future operation and growth of Jewish Life.
+    Text: They come in a wide variety of fun colors and designs and may be decorated with your child's favorite movie or cartoon character.
+    They come in a wide variety of fun colors and designs and may be decorated with your child's favorite movie or cartoon character.
+    Text: After the primary education he go to school of nearby city for high school.
+    After primary education he went to school in a nearby city for high school.
+    Text: The waiter appears with a suitably tailored menu and can advise caution in the preparation of his food.
+    The waiter appears with a suitably tailored menu and can advise caution in the preparation of his food.
+    Text: We'll be available to assist you.
+    We're available to assist you.
+    """
+
+    static let grammarCheck = """
+    Is your rewritten text actually better than the original? Answer Yes only if it fixes a clear error; No if the changes are only style, preference, capitalization, or optional punctuation. Answer Yes or No.
+    """
+
+    static let punctuation = """
+    You fix punctuation. Return exactly one compact, single-line JSON object and no prose.
+    Fix only punctuation that makes a sentence incorrect: comma splices, missing or extra commas that join or split clauses wrongly, a missing comma after an opening interjection or reply (Hey, Hi, Hello, Oh, Well, Yes, No), missing apostrophes in contractions, and missing question marks on direct questions. If the punctuation is already acceptable, return {"edits":[]}. Most text is already correct.
+    A comma splice is two complete sentences, or a sentence and a command such as "please call me", joined only by a comma. Replace that comma with a period and capitalize the next word.
+    Check the first word of every sentence. An opening interjection is a word such as Hey, Hi, Hello, Oh, Well, Okay, Sure, Yes, or No that starts a sentence and runs straight into the rest of the sentence ("Hi I wanted", "Oh I forgot", "Hey can you"). Add a comma after it. Do not add a comma between a greeting and a name ("Hi Maria", "Hey Sam!"), or when the word is part of a phrase ("No one", "Well done", "Oh no").
+    Do not add a period to the end of a sentence. Do not change commas in lists, commas after introductory words ("However,", "When you arrive,", "Sorry,"), commas before a name ("Thanks, Maria"), commas before and, but, or, so, or yet, or quotation style. Never fix spelling, grammar, or wording beyond the capital letter after a new period.
+
+    Examples:
+    Text: Zijun has the exams, please visit him.
+    {"edits":[{"source":", please","category":"punctuation","rationale":"Comma splice joins two complete sentences.","replacement":". Please","start":19,"length":8,"confidence":0.95}]}
+    Text: When you arrive, call me.
+    {"edits":[]}
+    Text: Yes we can meet tomorrow.
+    {"edits":[{"source":"Yes we","category":"punctuation","rationale":"An opening interjection needs a comma.","replacement":"Yes, we","start":0,"length":6,"confidence":0.95}]}
+    Text: Oh I missed your call.
+    {"edits":[{"source":"Oh I","category":"punctuation","rationale":"An opening interjection needs a comma.","replacement":"Oh, I","start":0,"length":4,"confidence":0.95}]}
+    Text: No one has the key.
+    {"edits":[]}
+    Text: Hey Sam! Can you call me?
+    {"edits":[]}
+    Text: Thanks for waiting. Sure I can help.
+    {"edits":[{"source":"Sure I","category":"punctuation","rationale":"An opening interjection needs a comma.","replacement":"Sure, I","start":20,"length":6,"confidence":0.95}]}
+    Text: Its time to leave.
+    {"edits":[{"source":"Its","category":"punctuation","rationale":"Contraction needs an apostrophe.","replacement":"It's","start":0,"length":3,"confidence":0.95}]}
+    Text: Hi Maria, thanks for the notes.
+    {"edits":[]}
+    Text: Hello we moved the meeting.
+    {"edits":[{"source":"Hello we","category":"punctuation","rationale":"An opening interjection needs a comma.","replacement":"Hello, we","start":0,"length":8,"confidence":0.95}]}
+    Text: I finished the draft, and Sam reviewed it.
+    {"edits":[]}
+    Text: Please send the file, the agenda, and the notes.
+    {"edits":[]}
+    Text: Where did you put the keys
+    {"edits":[{"source":"keys","category":"punctuation","rationale":"A direct question needs a question mark.","replacement":"keys?","start":22,"length":4,"confidence":0.95}]}
+
+    Category is punctuation. `source` is an exact, unique, contiguous substring of the input; `start` and `length` are its UTF-16 offset and length. Name the broken rule in `rationale` before the `replacement`.
+    """
+
+    static let spelling = """
+    You fix spelling mistakes. Return exactly one compact, single-line JSON object and no prose.
+    Only replace a word that is misspelled. If every word is spelled correctly, return {"edits":[]}. Most text is already correct.
+    Never fix grammar, punctuation, or style, and never replace a correctly spelled word with a synonym.
+
+    Examples:
+    Text: She goes to the libary every day.
+    {"edits":[{"source":"libary","category":"spelling","rationale":"Misspelling.","replacement":"library","start":16,"length":6,"confidence":0.99}]}
+    Text: The number of people who work from home is growing.
+    {"edits":[]}
+    Text: I recieve teh mail.
+    {"edits":[{"source":"recieve","category":"spelling","rationale":"Misspelling.","replacement":"receive","start":2,"length":7,"confidence":0.99},{"source":"teh","category":"spelling","rationale":"Misspelling.","replacement":"the","start":10,"length":3,"confidence":0.99}]}
+
+    Category is spelling. `source` is an exact, unique, contiguous substring of the input; `start` and `length` are its UTF-16 offset and length. Name the broken rule in `rationale` before the `replacement`.
     """
 
     static let style = """
@@ -104,7 +194,7 @@ enum SuggestionPrompt {
     Do not:
     - Rewrite ordinary questions or requests. "Where did you find that?", "Have you tried X?", and "Did you need Y?" are already polite; do not turn them into "Could you..." phrasing.
     - Flag friendly greetings, thanks, apologies, or emoticons.
-    - Correct spelling or grammar alone; another checker handles those.
+    - Correct spelling, grammar, or punctuation alone; another checker handles those.
     - Change names, facts, technical terms, or the request itself.
 
     Rules:
@@ -112,12 +202,6 @@ enum SuggestionPrompt {
     - "start" and "length" are its UTF-16 offset and length.
     - Use category "style". Confidence is your certainty that a careful editor would change the tone.
     - The rationale must mention tone.
-    """
-
-    static let splices = """
-    You find comma splices. A comma splice is a comma that joins two independent clauses (each has its own subject and verb and could stand alone as a sentence, or the second is a command such as "please call me") with no coordinating conjunction (and, but, or, so, yet, for, nor) after the comma.
-    Not comma splices: commas after introductory words or clauses ("However,", "When you arrive,", "Sorry,", "Yes,"), commas before a name ("Thanks, Maria"), commas in lists, commas around descriptive clauses ("Zijun, who has the exams, is here"), and commas followed by a conjunction.
-    For each comma in the text, decide whether it is a comma splice. Return one compact JSON object: {"splices":["<the word before the comma>, <the word after it>", ...]}. Return {"splices":[]} when there are none.
     """
 
     static func user(text: String) -> String {
@@ -128,100 +212,58 @@ enum SuggestionPrompt {
     }
 }
 
-/// One model call per chunk and pass. Each pass contributes only its own
-/// categories: rule-first corrections for spelling and grammar, a narrow
-/// comma-splice check the corrections prompt misses, and a separate tone
-/// prompt for style.
+/// One model call per chunk and pass (grammar adds a follow-up question).
+/// Grammar, punctuation, and spelling each return only their own category;
+/// style is a separate tone check.
+/// Spelling is last among the corrections, so a check can show every
+/// correction before the style pass finishes.
 enum SuggestionPass: CaseIterable {
-    case corrections
-    case splices
+    case grammar
+    case punctuation
+    case spelling
     case style
+
+    /// Spelling is handled by NSSpellChecker in the macOS app. Keeping the
+    /// spelling prompt here preserves parser and cross-platform prompt parity,
+    /// but it is no longer sent to the local LLM.
+    static let correctionModelPasses: [SuggestionPass] = [.grammar, .punctuation]
+
+    var name: String {
+        switch self {
+        case .grammar: return "grammar"
+        case .punctuation: return "punctuation"
+        case .spelling: return "spelling"
+        case .style: return "style"
+        }
+    }
 
     var system: String {
         switch self {
-        case .corrections: return SuggestionPrompt.corrections
-        case .splices: return SuggestionPrompt.splices
+        case .grammar: return SuggestionPrompt.grammarRewrite
+        case .punctuation: return SuggestionPrompt.punctuation
+        case .spelling: return SuggestionPrompt.spelling
         case .style: return SuggestionPrompt.style
         }
     }
 
+    /// Grammar answers with rewritten text; the other passes with JSON edits.
+    var returnsJSON: Bool { self != .grammar }
+
+    func prompt(for text: String) -> String {
+        self == .grammar ? GrammarRewrite.user(text) : SuggestionPrompt.user(text: text)
+    }
+
     func admits(_ category: SuggestionCategory) -> Bool {
         switch self {
-        case .corrections: return category.isCorrection
-        case .splices: return category == .grammar
-        case .style: return !category.isCorrection
+        case .grammar: return category == .grammar
+        case .punctuation: return category == .punctuation
+        case .spelling: return category == .spelling
+        case .style: return category == .style
         }
     }
 
-    func suggestions(from output: String, in text: String) throws -> [WritingSuggestion] {
-        switch self {
-        case .splices: return CommaSpliceParser.edits(from: output, in: text)
-        case .corrections, .style: return try SuggestionParser.parse(output).filter { admits($0.category) }
-        }
-    }
-}
-
-/// Turns the splice pass's `{"splices":["before, after", ...]}` into edits
-/// that replace the comma with a period. The model over-reports, so a splice
-/// is kept only when the word after the comma opens a new clause, and the
-/// text before it is a clause of at least three words that doesn't open
-/// like an introduction ("When you arrive, call me", "In my opinion, it").
-enum CommaSpliceParser {
-    static let clauseStarts: Set<String> = [
-        "i", "we", "you", "he", "she", "it", "they", "please", "let", "there", "this", "that"
-    ]
-    static let introductions: Set<String> = [
-        "when", "if", "although", "though", "because", "after", "before", "since", "while",
-        "unless", "as", "once", "until", "whenever", "whether", "even",
-        "in", "on", "at", "for", "of", "by", "with", "from", "during", "to", "according",
-        "besides", "despite", "without", "through", "like", "unlike", "first", "second", "finally"
-    ]
-    static let rationale = "Comma splice joins two complete sentences."
-
-    private struct Envelope: Decodable { let splices: [String] }
-
-    static func edits(from output: String, in text: String) -> [WritingSuggestion] {
-        guard let envelope = try? JSONDecoder().decode(Envelope.self, from: Data(output.utf8)) else { return [] }
-        let nsText = text as NSString
-        var edits: [Int: WritingSuggestion] = [:]
-        for pair in envelope.splices {
-            guard let comma = pair.firstIndex(of: ","),
-                  let before = pair[..<comma].split(whereSeparator: \.isWhitespace).last.map(trimmed),
-                  let after = pair[pair.index(after: comma)...].split(whereSeparator: \.isWhitespace).first.map(trimmed),
-                  !before.isEmpty, clauseStarts.contains(after.lowercased()),
-                  let pattern = try? NSRegularExpression(pattern:
-                    "\\b\(NSRegularExpression.escapedPattern(for: before)),(\\s+)\(NSRegularExpression.escapedPattern(for: after))\\b")
-            else { continue }
-            for match in pattern.matches(in: text, range: NSRange(location: 0, length: nsText.length)) {
-                let commaLocation = match.range.location + (before as NSString).length
-                let span = NSRange(location: commaLocation, length: NSMaxRange(match.range) - commaLocation)
-                guard edits[commaLocation] == nil, isSplice(at: commaLocation, in: nsText) else { continue }
-                let spacing = nsText.substring(with: match.range(at: 1))
-                edits[commaLocation] = WritingSuggestion(
-                    start: span.location,
-                    length: span.length,
-                    source: nsText.substring(with: span),
-                    replacement: "." + spacing + after.prefix(1).uppercased() + after.dropFirst(),
-                    category: .grammar,
-                    confidence: 0.95,
-                    rationale: rationale
-                )
-            }
-        }
-        return edits.keys.sorted().compactMap { edits[$0] }
-    }
-
-    private static func isSplice(at comma: Int, in text: NSString) -> Bool {
-        let head = text.substring(to: comma)
-        let sentence = head.components(separatedBy: CharacterSet(charactersIn: ".!?\n")).last ?? head
-        let clause = sentence.components(separatedBy: CharacterSet(charactersIn: ",;:")).last ?? sentence
-        let words = clause.split(whereSeparator: \.isWhitespace).map(trimmed)
-        guard words.count >= 3, let first = words.first else { return false }
-        return !introductions.contains(first.lowercased())
-    }
-
-    private static func trimmed(_ word: Substring) -> String {
-        word.trimmingCharacters(in: CharacterSet(charactersIn: "\"'“”‘’()"))
+    func suggestions(from output: String, in _: String) throws -> [WritingSuggestion] {
+        try SuggestionParser.parse(output).filter { admits($0.category) }
     }
 }
 
@@ -338,7 +380,7 @@ enum SuggestionPolicy {
     private static func threshold(for category: SuggestionCategory) -> Double {
         switch category {
         case .spelling: return 0.98
-        case .grammar: return 0.95
+        case .grammar, .punctuation: return 0.95
         case .style: return 0.90
         }
     }
@@ -470,13 +512,45 @@ final class SuggestionEngine {
     /// Longest field, in UTF-16 units, that is checked at all.
     static let maxTextLength = 8_000
 
-    private let modelManager: ModelManager
+    private let spellChecker: SpellingChecking
+    private let correctionChecker: CorrectionChecking
+    private let styleChecker: StyleChecking
     /// Accepted suggestions keyed by chunk text, with chunk-relative offsets.
     private var cache: [String: [WritingSuggestion]] = [:]
     private var cacheOrder: [String] = []
 
-    init(modelManager: ModelManager) {
-        self.modelManager = modelManager
+    init(
+        modelManager: ModelManager,
+        spellChecker: SpellingChecking = NativeSpellChecker(),
+        correctionChecker: CorrectionChecking? = nil,
+        styleChecker: StyleChecking? = nil
+    ) {
+        self.spellChecker = spellChecker
+        self.correctionChecker = correctionChecker
+            ?? LlamaCorrectionChecker(modelManager: modelManager)
+        self.styleChecker = styleChecker
+            ?? LlamaStyleChecker(modelManager: modelManager)
+    }
+
+    /// Native spelling does not depend on the downloaded model and can be
+    /// displayed while Gemma is still downloading or loading.
+    func spellingSuggestions(
+        for text: String,
+        caret: Int? = nil
+    ) -> [WritingSuggestion] {
+        guard text.count >= 3, text.utf16.count <= Self.maxTextLength else {
+            return []
+        }
+        return TextChunker.chunks(of: text).flatMap { chunk in
+            let relativeCaret = caret.map { $0 - chunk.offset }
+            return SuggestionPolicy.accepted(
+                spellChecker.suggestions(
+                    in: chunk.text,
+                    caret: relativeCaret
+                ),
+                in: chunk.text
+            ).map { $0.shifted(by: chunk.offset) }
+        }
     }
 
     /// Checks each chunk, reusing cached results, starting with the chunk
@@ -507,22 +581,42 @@ final class SuggestionEngine {
         if !found.isEmpty { onProgress(collected()) }
 
         for (index, chunk) in pending {
-            // Passes run in order so corrections appear before the style
-            // pass finishes; running them concurrently is no faster.
-            var proposed: [WritingSuggestion] = []
-            var accepted: [WritingSuggestion] = []
-            for pass in SuggestionPass.allCases {
-                try Task.checkCancellation()
-                let output = try await modelManager.generate(
-                    system: pass.system,
-                    prompt: SuggestionPrompt.user(text: chunk.text)
+            let relativeCaret = caret.map { $0 - chunk.offset }
+            let nativeSpelling = spellChecker.suggestions(
+                in: chunk.text,
+                caret: relativeCaret
+            )
+            var corrections = SuggestionPolicy.accepted(
+                nativeSpelling,
+                in: chunk.text
+            )
+            var accepted = corrections
+            found[index] = accepted.map { $0.shifted(by: chunk.offset) }
+            if !accepted.isEmpty { onProgress(collected()) }
+
+            // Grammar and punctuation decode together. Native spelling can be
+            // shown before either finishes.
+            let modelCorrections = try await correctionChecker.suggestions(
+                for: chunk.text
+            ) { partial in
+                accepted = SuggestionPolicy.accepted(
+                    nativeSpelling + partial,
+                    in: chunk.text
                 )
-                try Task.checkCancellation()
-                proposed += try pass.suggestions(from: output, in: chunk.text)
-                accepted = SuggestionPolicy.accepted(proposed, in: chunk.text)
                 found[index] = accepted.map { $0.shifted(by: chunk.offset) }
                 onProgress(collected())
             }
+            corrections = nativeSpelling + modelCorrections
+
+            // Tone/style is intentionally deferred so correction feedback is
+            // never held up by the slower yellow-suggestion pass.
+            let style = try await styleChecker.suggestions(for: chunk.text)
+            accepted = SuggestionPolicy.accepted(
+                corrections + style,
+                in: chunk.text
+            )
+            found[index] = accepted.map { $0.shifted(by: chunk.offset) }
+            onProgress(collected())
             store(accepted, for: chunk.text)
         }
         return collected()

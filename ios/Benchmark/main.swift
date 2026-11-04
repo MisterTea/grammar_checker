@@ -20,7 +20,7 @@ do {
     let started = Date()
 
     for pass in SuggestionPass.allCases {
-        let name = pass == .corrections ? "corrections" : "style"
+        let name = pass.name
         let output = outputDirectory.appendingPathComponent("\(name).jsonl")
         var done = Set<String>()
         if let existing = try? String(contentsOf: output, encoding: .utf8) {

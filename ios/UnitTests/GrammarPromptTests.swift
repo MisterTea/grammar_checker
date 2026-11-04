@@ -3,10 +3,11 @@ import XCTest
 
 final class StructuredSuggestionParserTests: XCTestCase {
     private func accepted(_ corrections: [EditSpec], style: [EditSpec] = [], in text: String) throws -> [TextEdit] {
-        try StructuredSuggestionParser.accepted(
-            [(.corrections, editsJSON(corrections)), (.style, editsJSON(style))],
-            in: text
-        )
+        let correctionPasses = SuggestionPass.allCases.filter { $0 != .style }
+        let outputs = correctionPasses.map { pass in
+            (pass, editsJSON(corrections.filter { pass.admits(SuggestionCategory(rawValue: $0.category) ?? .spelling) }))
+        } + [(.style, editsJSON(style))]
+        return try StructuredSuggestionParser.accepted(outputs, in: text)
     }
 
     func testParsesFencedAndPlainJSON() throws {
@@ -109,19 +110,23 @@ final class StructuredSuggestionParserTests: XCTestCase {
 
     func testResultRevisesText() throws {
         let result = SuggestionResult(text: "Teh cat go home.", outputs: [
-            (.corrections, editsJSON([EditSpec(source: "Teh", replacement: "The"),
-                                      EditSpec(source: "go", replacement: "goes", category: "grammar")]))
+            (.spelling, editsJSON([EditSpec(source: "Teh", replacement: "The")])),
+            (.grammar, editsJSON([EditSpec(source: "go", replacement: "goes", category: "grammar")]))
         ])
         XCTAssertEqual(try result.revised(), "The cat goes home.")
         XCTAssertEqual(try result.edits().count, 2)
     }
 
     func testPassesAndPrompts() {
-        XCTAssertEqual(SuggestionPass.corrections.system, GrammarPrompt.corrections)
+        XCTAssertEqual(SuggestionPass.grammar.system, GrammarPrompt.grammar)
+        XCTAssertEqual(SuggestionPass.punctuation.system, GrammarPrompt.punctuation)
+        XCTAssertEqual(SuggestionPass.spelling.system, GrammarPrompt.spelling)
         XCTAssertEqual(SuggestionPass.style.system, GrammarPrompt.style)
-        XCTAssertTrue(SuggestionPass.corrections.admits(.spelling))
-        XCTAssertTrue(SuggestionPass.corrections.admits(.grammar))
-        XCTAssertFalse(SuggestionPass.corrections.admits(.style))
+        XCTAssertTrue(SuggestionPass.spelling.admits(.spelling))
+        XCTAssertFalse(SuggestionPass.spelling.admits(.grammar))
+        XCTAssertTrue(SuggestionPass.grammar.admits(.grammar))
+        XCTAssertTrue(SuggestionPass.punctuation.admits(.punctuation))
+        XCTAssertFalse(SuggestionPass.grammar.admits(.style))
         XCTAssertTrue(SuggestionPass.style.admits(.style))
         XCTAssertFalse(SuggestionPass.style.admits(.grammar))
         XCTAssertEqual(SuggestionPass.style.userPrompt(for: "Hi."), "Analyze this text:\nHi.")

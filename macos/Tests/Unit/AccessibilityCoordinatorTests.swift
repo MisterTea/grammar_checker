@@ -12,9 +12,10 @@ final class AccessibilityCoordinatorTests: XCTestCase {
     private var coordinator: AccessibilityCoordinator!
     private var disabled: DisabledApplications!
     private var suiteName: String!
+    private var spellChecker: ClosureSpellChecker!
 
     private static let corrections: [(String, String, String, Double, String)] = [
-        ("She go", "She goes", "grammar", 0.99, "Subject-verb agreement"),
+        ("go", "goes", "grammar", 0.99, "Subject-verb agreement"),
         ("teh", "the", "spelling", 0.99, "Misspelling")
     ]
     private static let style: [(String, String, String, Double, String)] = [
@@ -24,7 +25,13 @@ final class AccessibilityCoordinatorTests: XCTestCase {
     override func setUp() async throws {
         runtime = ClosureRuntime()
         runtime.respond = { request in
-            let edits = request.pass == .corrections ? Self.corrections : Self.style
+            let edits: [(String, String, String, Double, String)]
+            switch request.pass {
+            case .grammar: edits = Self.corrections.filter { $0.2 == "grammar" }
+            case .spelling: edits = Self.corrections.filter { $0.2 == "spelling" }
+            case .style: edits = Self.style
+            case .punctuation: edits = []
+            }
             return editsJSON(edits.filter { request.text.contains($0.0) }.map {
                 (source: $0.0, replacement: $0.1, category: $0.2, confidence: $0.3, rationale: $0.4)
             })
@@ -41,11 +48,33 @@ final class AccessibilityCoordinatorTests: XCTestCase {
         timing.fullReadInterval = 0.3
         suiteName = "GrammarCheckerCoordinatorTests-\(UUID().uuidString)"
         disabled = DisabledApplications(defaults: UserDefaults(suiteName: suiteName)!)
+        spellChecker = ClosureSpellChecker()
+        spellChecker.respond = { text, _ in
+            let range = (text as NSString).range(
+                of: "teh",
+                options: .caseInsensitive
+            )
+            guard range.location != NSNotFound else { return [] }
+            let source = (text as NSString).substring(with: range)
+            let replacement = source.first?.isUppercase == true ? "The" : "the"
+            return [
+                WritingSuggestion(
+                    start: range.location,
+                    length: range.length,
+                    source: source,
+                    replacement: replacement,
+                    category: .spelling,
+                    confidence: 1,
+                    rationale: "Misspelling"
+                )
+            ]
+        }
         coordinator = AccessibilityCoordinator(
             modelManager: manager,
             overlay: overlay,
             environment: environment,
             disabledApplications: disabled,
+            spellChecker: spellChecker,
             timing: timing
         )
     }
@@ -69,14 +98,25 @@ final class AccessibilityCoordinatorTests: XCTestCase {
 
     private var checkedTexts: [String] { runtime.requests.map(\.text) }
 
+    func testNativeSpellingAppearsBeforeModelIsReady() async {
+        XCTAssertNotEqual(manager.state, .ready)
+        coordinator.start()
+        await settle()
+        XCTAssertEqual(overlay.sources, ["teh"])
+        XCTAssertTrue(runtime.requests.isEmpty)
+    }
+
     func testChecksFocusedFieldAndDrawsEachSuggestionAtItsBounds() async {
         await startReady()
-        XCTAssertEqual(overlay.sources, ["She go", "teh"])
+        XCTAssertEqual(overlay.sources, ["go", "teh"])
         XCTAssertEqual(overlay.shown.map(\.1), [
-            field.bounds(for: NSRange(location: 0, length: 6))!,
+            field.bounds(for: NSRange(location: 4, length: 2))!,
             field.bounds(for: NSRange(location: 10, length: 3))!
         ])
-        XCTAssertEqual(runtime.requests.map(\.pass), [.corrections, .splices, .style])
+        XCTAssertEqual(
+            Set(runtime.requests.map(\.pass)),
+            Set(SuggestionPass.correctionModelPasses + [.style])
+        )
         XCTAssertEqual(environment.observedApplication, 42)
         XCTAssertEqual(environment.observedFields.count, 1)
     }
@@ -86,12 +126,15 @@ final class AccessibilityCoordinatorTests: XCTestCase {
         var shownDuringStylePass: [String]?
         let respond = runtime.respond
         runtime.respond = { [unowned self] request in
-            if request.pass == .style { shownDuringStylePass = self.overlay.sources }
+            if request.pass == .style {
+                try await Task.sleep(for: .milliseconds(40))
+                shownDuringStylePass = self.overlay.sources
+            }
             return try await respond(request)
         }
         await startReady()
-        XCTAssertEqual(shownDuringStylePass, ["She go"])
-        XCTAssertEqual(overlay.sources, ["She go", "due to the fact that"])
+        XCTAssertEqual(shownDuringStylePass, ["go"])
+        XCTAssertEqual(overlay.sources, ["go", "due to the fact that"])
     }
 
     func testIgnoresUnsupportedEmptyAndOversizedFields() async {
@@ -120,12 +163,12 @@ final class AccessibilityCoordinatorTests: XCTestCase {
         coordinator.start()
         await settle()
         XCTAssertTrue(runtime.requests.isEmpty)
-        XCTAssertTrue(overlay.shown.isEmpty)
+        XCTAssertEqual(overlay.sources, ["teh"])
 
         await manager.prepare()
         environment.send(.focusChanged)
         await settle()
-        XCTAssertEqual(overlay.sources, ["She go", "teh"])
+        XCTAssertEqual(overlay.sources, ["go", "teh"])
     }
 
     func testDoesNothingWithoutAccessibilityPermission() async {
@@ -154,10 +197,10 @@ final class AccessibilityCoordinatorTests: XCTestCase {
         XCTAssertEqual(field.text, "She go to the store.")
         XCTAssertEqual(field.setTextCalls, 0)
         XCTAssertTrue(coordinator.recentDiagnostics.contains("accepted suggestion via selected text"))
-        XCTAssertEqual(overlay.sources, ["She go"], "Untouched suggestions stay while the recheck runs")
+        XCTAssertEqual(overlay.sources, ["go"], "Untouched suggestions stay while the recheck runs")
         await settle()
         XCTAssertEqual(checkedTexts.last, "She go to the store.")
-        XCTAssertEqual(overlay.sources, ["She go"])
+        XCTAssertEqual(overlay.sources, ["go"])
     }
 
     func testAcceptFallsBackToReplacingTheValue() async {
@@ -187,14 +230,14 @@ final class AccessibilityCoordinatorTests: XCTestCase {
         XCTAssertEqual(field.replaceSelectionCalls, 0)
         XCTAssertEqual(field.setTextCalls, 0)
         XCTAssertTrue(coordinator.recentDiagnostics.contains("accepted suggestion via typed input"))
-        XCTAssertEqual(overlay.sources, ["She go"], "The accepted suggestion leaves before the keystrokes land")
+        XCTAssertEqual(overlay.sources, ["go"], "The accepted suggestion leaves before the keystrokes land")
 
         field.deliverTyping()
         environment.send(.valueChanged)
         try? await Task.sleep(for: .milliseconds(80))
         await settle()
         XCTAssertEqual(checkedTexts.last, "She go to the store.")
-        XCTAssertEqual(overlay.sources, ["She go"])
+        XCTAssertEqual(overlay.sources, ["go"])
     }
 
     func testWebEditorThatRefusesTypingIsNotOverwritten() async {
@@ -209,7 +252,7 @@ final class AccessibilityCoordinatorTests: XCTestCase {
 
     func testDisabledApplicationsAreNotCheckedUntilTurnedBackOn() async {
         await startReady()
-        XCTAssertEqual(overlay.sources, ["She go", "teh"])
+        XCTAssertEqual(overlay.sources, ["go", "teh"])
         let checks = runtime.requests.count
 
         disabled.disable(TargetApplication(bundleID: "com.example.writer", name: "Writer"))
@@ -234,7 +277,7 @@ final class AccessibilityCoordinatorTests: XCTestCase {
         disabled.enable("com.example.writer")
         await settle()
         XCTAssertEqual(checkedTexts.last, "She go to teh store again.")
-        XCTAssertEqual(overlay.sources, ["She go", "teh"])
+        XCTAssertEqual(overlay.sources, ["go", "teh"])
     }
 
     func testDisabledApplicationsPersistSortedByName() throws {
@@ -272,18 +315,17 @@ final class AccessibilityCoordinatorTests: XCTestCase {
         XCTAssertFalse(AXTextField.isPlausible(.infinite, forFieldAt: field))
     }
 
-    func testOnlyWritableOrWebEditableTextIsChecked() {
-        func editable(_ role: String, subrole: String? = nil, settable: Bool, _ names: Set<String> = []) -> Bool {
-            AXTextField.isSupportedEditable(role: role, subrole: subrole, valueIsSettable: settable, attributeNames: names)
+    func testOnlyTextThatAcceptsTypingIsChecked() {
+        func editable(_ role: String, subrole: String? = nil, selectedTextIsSettable: Bool) -> Bool {
+            AXTextField.isSupportedEditable(role: role, subrole: subrole, selectedTextIsSettable: selectedTextIsSettable)
         }
-        XCTAssertTrue(editable("AXTextArea", settable: true), "Native text view")
-        XCTAssertTrue(editable("AXTextField", settable: true))
-        XCTAssertTrue(editable("AXTextArea", settable: false, ["AXValue", "AXEditableAncestor"]), "Web content-editable")
-        XCTAssertFalse(editable("AXTextArea", settable: false, ["AXValue", "AXInsertionPointLineNumber"]),
-                       "Terminal scrollback")
-        XCTAssertFalse(editable("AXTextField", settable: false), "Read-only label")
-        XCTAssertFalse(editable("AXTextField", subrole: "AXSecureTextField", settable: true), "Password")
-        XCTAssertFalse(editable("AXStaticText", settable: true))
+        XCTAssertTrue(editable("AXTextArea", selectedTextIsSettable: true), "Native or web text view")
+        XCTAssertTrue(editable("AXTextField", selectedTextIsSettable: true))
+        XCTAssertTrue(editable("AXComboBox", selectedTextIsSettable: true))
+        XCTAssertFalse(editable("AXTextArea", selectedTextIsSettable: false), "Terminal view (iTerm2, Terminal, Ghostty)")
+        XCTAssertFalse(editable("AXTextField", selectedTextIsSettable: false), "Read-only label")
+        XCTAssertFalse(editable("AXTextField", subrole: "AXSecureTextField", selectedTextIsSettable: true), "Password")
+        XCTAssertFalse(editable("AXStaticText", selectedTextIsSettable: true))
     }
 
     func testAcceptIsSkippedWhenTheFieldNoLongerMatches() async {
@@ -299,13 +341,13 @@ final class AccessibilityCoordinatorTests: XCTestCase {
     func testDismissedSuggestionStaysHiddenAcrossEditsAndRefocus() async {
         await startReady()
         overlay.dismiss("teh")
-        XCTAssertEqual(overlay.sources, ["She go"])
+        XCTAssertEqual(overlay.sources, ["go"])
 
         field.text = "She go to teh store today."
         environment.send(.focusChanged)
         await settle()
         XCTAssertEqual(checkedTexts.last, "She go to teh store today.")
-        XCTAssertEqual(overlay.sources, ["She go"])
+        XCTAssertEqual(overlay.sources, ["go"])
 
         let other = FakeField("Another field.")
         environment.fields[43] = other
@@ -317,24 +359,26 @@ final class AccessibilityCoordinatorTests: XCTestCase {
         environment.frontmostApplication = 42
         environment.send(.applicationActivated)
         await settle()
-        XCTAssertEqual(overlay.sources, ["She go"], "Dismissals are restored for the same text")
+        XCTAssertEqual(overlay.sources, ["go"], "Dismissals are restored for the same text")
     }
 
     func testEditsCarryUntouchedSuggestionsBeforeTheRecheck() async {
         await startReady()
-        var gate: CheckedContinuation<Void, Never>?
+        let gates = RequestGate()
         let respond = runtime.respond
         runtime.respond = { request in
-            await withCheckedContinuation { gate = $0 }
+            await gates.park()
             return try await respond(request)
         }
         field.text = "He goes to teh store."
         environment.send(.focusChanged)
         XCTAssertEqual(overlay.sources, ["teh"])
         XCTAssertEqual(overlay.shown.first?.1, field.bounds(for: NSRange(location: 11, length: 3)))
-        await waitUntil { gate != nil }
+        await waitUntil {
+            gates.count == SuggestionPass.correctionModelPasses.count
+        }
         runtime.respond = respond
-        gate?.resume()
+        gates.resumeAll()
         await settle()
         XCTAssertEqual(overlay.sources, ["teh"])
     }
@@ -372,7 +416,7 @@ final class AccessibilityCoordinatorTests: XCTestCase {
         let shows = overlay.showCount
         environment.send(.moved)
         XCTAssertEqual(overlay.showCount, shows + 1)
-        XCTAssertEqual(overlay.sources, ["She go", "teh"])
+        XCTAssertEqual(overlay.sources, ["go", "teh"])
     }
 
     func testStopClearsTheOverlayAndStopsObserving() async {
@@ -453,10 +497,10 @@ final class AccessibilityCoordinatorTests: XCTestCase {
     }
 
     func testSuggestionsWithoutScreenBoundsAreNotDrawn() async {
-        field.hasBounds = { $0.location != 0 }
+        field.hasBounds = { $0.location != 4 }
         await startReady()
         XCTAssertEqual(overlay.sources, ["teh"])
-        XCTAssertEqual(coordinator.displayed?.shown.map(\.source), ["She go", "teh"])
+        XCTAssertEqual(coordinator.displayed?.shown.map(\.source), ["go", "teh"])
     }
 
     func testDisplayedSuggestionsCarryDismissalsToNewText() {
@@ -471,5 +515,34 @@ final class AccessibilityCoordinatorTests: XCTestCase {
         let carried = state.carried(to: new)
         XCTAssertTrue(carried.shown.isEmpty)
         XCTAssertEqual(carried.dismissed, [suggestion("teh", in: new, to: "the")])
+    }
+}
+
+/// Holds every in-flight pass of one check so a test can look at the overlay
+/// before any of them returns.
+private final class RequestGate: @unchecked Sendable {
+    private var continuations: [CheckedContinuation<Void, Never>] = []
+    private let lock = NSLock()
+
+    var count: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return continuations.count
+    }
+
+    func park() async {
+        await withCheckedContinuation { continuation in
+            lock.lock()
+            continuations.append(continuation)
+            lock.unlock()
+        }
+    }
+
+    func resumeAll() {
+        lock.lock()
+        let pending = continuations
+        continuations.removeAll()
+        lock.unlock()
+        pending.forEach { $0.resume() }
     }
 }

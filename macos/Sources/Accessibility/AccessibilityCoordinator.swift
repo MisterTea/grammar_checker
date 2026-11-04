@@ -41,8 +41,12 @@ final class AccessibilityCoordinator {
     private let environment: AccessibilityEnvironment
     private let timing: Timing
     private let disabledApplications: DisabledApplications
+    private let spellChecker: SpellingChecking
     private var disabledObserver: NSObjectProtocol?
-    private lazy var engine = SuggestionEngine(modelManager: modelManager)
+    private lazy var engine = SuggestionEngine(
+        modelManager: modelManager,
+        spellChecker: spellChecker
+    )
     private var focusedElement: TextFieldElement?
     private var pollTimer: Timer?
     private(set) var checkTask: Task<Void, Never>?
@@ -69,12 +73,14 @@ final class AccessibilityCoordinator {
         overlay: SuggestionOverlay,
         environment: AccessibilityEnvironment? = nil,
         disabledApplications: DisabledApplications? = nil,
+        spellChecker: SpellingChecking = NativeSpellChecker(),
         timing: Timing = Timing()
     ) {
         self.modelManager = modelManager
         self.overlay = overlay
         self.environment = environment ?? SystemAccessibilityEnvironment()
         self.disabledApplications = disabledApplications ?? DisabledApplications()
+        self.spellChecker = spellChecker
         self.timing = timing
     }
 
@@ -236,13 +242,20 @@ final class AccessibilityCoordinator {
         let delay = timing.checkDelay
         checkTask = Task { [weak self] in
             do {
-                try await Task.sleep(for: delay)
                 guard let self, self.running else { return }
+                var rendered: [WritingSuggestion]?
+                let spelling = self.engine.spellingSuggestions(
+                    for: text,
+                    caret: element.caretLocation
+                )
+                if self.render(spelling, text: text, element: element) {
+                    rendered = spelling
+                }
+                try await Task.sleep(for: delay)
                 guard self.modelManager.state == .ready else {
                     self.pendingFingerprint = nil
                     return
                 }
-                var rendered: [WritingSuggestion]?
                 let suggestions = try await self.engine.suggestions(
                     for: text,
                     caret: element.caretLocation
@@ -255,6 +268,8 @@ final class AccessibilityCoordinator {
                 try Task.checkCancellation()
                 guard self.isCurrent(element, text: text) else {
                     self.pendingFingerprint = nil
+                    self.displayed = nil
+                    self.overlay.clear()
                     return
                 }
                 self.pendingFingerprint = nil

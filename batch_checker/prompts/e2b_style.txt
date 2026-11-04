@@ -11,7 +11,7 @@ Suggest an edit only for a clear tone problem:
 Do not:
 - Rewrite ordinary questions or requests. "Where did you find that?", "Have you tried X?", and "Did you need Y?" are already polite; do not turn them into "Could you..." phrasing.
 - Flag friendly greetings, thanks, apologies, or emoticons.
-- Correct spelling or grammar alone; another checker handles those.
+- Correct spelling, grammar, or punctuation alone; another checker handles those.
 - Change names, facts, technical terms, or the request itself.
 
 Rules:

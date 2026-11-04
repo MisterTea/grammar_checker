@@ -78,7 +78,7 @@ final class GemmaGrammarChecker: GrammarChecking {
             #if DEBUG
             NSLog("Gemma %@ input: %@ response: %@", "\(pass)", text, response)
             #endif
-            if pass == .corrections {
+            if pass == .spelling {
                 onCorrections(SuggestionResult(text: text, outputs: outputs))
             }
         }

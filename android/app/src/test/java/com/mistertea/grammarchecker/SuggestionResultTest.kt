@@ -11,13 +11,21 @@ class SuggestionResultTest {
     private val result = SuggestionResult(
         text,
         listOf(
-            SuggestionPass.CORRECTIONS to editsJson(text, EditSpec("recieve", "receive", "spelling")),
+            SuggestionPass.SPELLING to editsJson(text, EditSpec("recieve", "receive", "spelling")),
             SuggestionPass.STYLE to editsJson(text, EditSpec("gonna", "going to", "style"))
         )
     )
 
-    private fun apply(text: String, vararg edits: EditSpec, pass: SuggestionPass = SuggestionPass.CORRECTIONS) =
-        StructuredSuggestionParser.apply(listOf(pass to editsJson(text, *edits)), text)
+    private fun apply(text: String, vararg edits: EditSpec, pass: SuggestionPass? = null): String {
+        val responses = if (pass != null) {
+            listOf(pass to editsJson(text, *edits))
+        } else {
+            SuggestionPass.entries.map { candidate ->
+                candidate to editsJson(text, *edits.filter { it.category in candidate.categories }.toTypedArray())
+            }
+        }
+        return StructuredSuggestionParser.apply(responses, text)
+    }
 
     @Test
     fun revisedAppliesEveryPass() {
@@ -34,7 +42,7 @@ class SuggestionResultTest {
 
     @Test
     fun reviseAppliesOnlyOnePassToEditedText() {
-        assertEquals("I'm gonna receive it!", result.revise(SuggestionPass.CORRECTIONS, "I'm gonna recieve it!"))
+        assertEquals("I'm gonna receive it!", result.revise(SuggestionPass.SPELLING, "I'm gonna recieve it!"))
         assertEquals("I'm going to receive it.", result.revise(SuggestionPass.STYLE, "I'm gonna receive it."))
     }
 
@@ -45,7 +53,9 @@ class SuggestionResultTest {
             assertTrue(pass.prefix.startsWith(pass.system))
             assertEquals("Analyze this text:\n$text", pass.userPrompt(text))
         }
-        assertEquals(setOf("spelling", "grammar"), SuggestionPass.CORRECTIONS.categories)
+        assertEquals(setOf("grammar"), SuggestionPass.GRAMMAR.categories)
+        assertEquals(setOf("punctuation"), SuggestionPass.PUNCTUATION.categories)
+        assertEquals(setOf("spelling"), SuggestionPass.SPELLING.categories)
         assertEquals(setOf("style"), SuggestionPass.STYLE.categories)
     }
 
@@ -54,7 +64,7 @@ class SuggestionResultTest {
         val fenced = "```json\n" + editsJson(text, EditSpec("recieve", "receive", "spelling")) + "\n```"
         assertEquals(
             "I'm gonna receive it.",
-            StructuredSuggestionParser.apply(listOf(SuggestionPass.CORRECTIONS to fenced), text)
+            StructuredSuggestionParser.apply(listOf(SuggestionPass.SPELLING to fenced), text)
         )
     }
 
@@ -99,7 +109,7 @@ class SuggestionResultTest {
         val padding = "x".repeat(100)
         val far = "$padding recieve"
         val response = """{"edits":[{"source":"recieve","replacement":"receive","category":"spelling","confidence":0.99,"start":0,"length":7}]}"""
-        assertEquals(far, StructuredSuggestionParser.apply(listOf(SuggestionPass.CORRECTIONS to response), far))
+        assertEquals(far, StructuredSuggestionParser.apply(listOf(SuggestionPass.SPELLING to response), far))
     }
 
     @Test
@@ -113,6 +123,6 @@ class SuggestionResultTest {
 
     @Test(expected = JSONException::class)
     fun malformedResponsesThrow() {
-        StructuredSuggestionParser.apply(listOf(SuggestionPass.CORRECTIONS to "not json"), text)
+        StructuredSuggestionParser.apply(listOf(SuggestionPass.SPELLING to "not json"), text)
     }
 }

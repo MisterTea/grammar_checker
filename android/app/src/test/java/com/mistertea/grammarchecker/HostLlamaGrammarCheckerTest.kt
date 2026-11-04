@@ -22,10 +22,10 @@ class HostLlamaGrammarCheckerTest {
     @Volatile private var completionStatus = 200
     @Volatile private var content: (system: String, user: String) -> String = { system, user ->
         val text = user.removePrefix("Analyze this text:\n")
-        if (system == SuggestionPass.CORRECTIONS.system) {
-            editsJson(text, EditSpec("recieve", "receive", "spelling"))
-        } else {
-            editsJson(text, EditSpec("gonna", "going to", "style"))
+        when (system) {
+            SuggestionPass.SPELLING.system -> editsJson(text, EditSpec("recieve", "receive", "spelling"))
+            SuggestionPass.STYLE.system -> editsJson(text, EditSpec("gonna", "going to", "style"))
+            else -> """{"edits":[]}"""
         }
     }
 
@@ -93,7 +93,7 @@ class HostLlamaGrammarCheckerTest {
         val result = checker.checkGrammar(text) {}.getOrThrow()
 
         assertEquals("I'm going to receive it.", result.revised)
-        assertEquals(2, requests.size)
+        assertEquals(SuggestionPass.entries.size, requests.size)
         for ((request, pass) in requests.zip(SuggestionPass.entries)) {
             val messages = request.getJSONArray("messages")
             assertEquals("system", messages.getJSONObject(0).getString("role"))
@@ -124,7 +124,7 @@ class HostLlamaGrammarCheckerTest {
         assertTrue(corrections.await(10, TimeUnit.SECONDS))
         assertEquals("I'm gonna receive it.", early)
         assertFalse(checker.styleFinished)
-        assertEquals(1, requests.size)
+        assertEquals(SuggestionPass.entries.size - 1, requests.size)
 
         gate.countDown()
         worker.join(10_000)

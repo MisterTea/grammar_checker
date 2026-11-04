@@ -66,7 +66,7 @@ class LiteRtGrammarChecker(
                 }
                 check(response.isNotEmpty()) { "The model returned an empty response" }
                 responses += pass to response
-                if (pass == SuggestionPass.CORRECTIONS) {
+                if (pass == SuggestionPass.SPELLING) {
                     onCorrections(SuggestionResult(text, responses.toList()))
                 }
             }

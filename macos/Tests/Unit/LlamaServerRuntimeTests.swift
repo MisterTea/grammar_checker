@@ -42,6 +42,11 @@ final class LlamaServerRuntimeTests: XCTestCase {
         return log.split(separator: "\n").map(String.init)
     }
 
+    private func lastFollowUp(_ model: URL) -> [String: Any]? {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: model.path + ".followup.json")) else { return nil }
+        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    }
+
     private func assertThrows(
         _ message: String,
         file: StaticString = #filePath,
@@ -61,17 +66,50 @@ final class LlamaServerRuntimeTests: XCTestCase {
         let runtime = runtime()
         try await runtime.load(modelURL: model)
         XCTAssertTrue(runtime.isReady)
-        XCTAssertEqual(loggedPrompts(model).count, SuggestionPass.allCases.count)
+        XCTAssertEqual(
+            loggedPrompts(model).count,
+            SuggestionPass.correctionModelPasses.count + 1
+        )
         XCTAssertTrue(loggedPrompts(model).allSatisfy { $0.hasSuffix("Ready.") })
 
         let echoed = try await runtime.generate(system: "SYSTEM", prompt: "USER")
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(echoed.utf8)) as? [String: Any])
         XCTAssertEqual(body["temperature"] as? Double, 0)
-        XCTAssertEqual(body["max_tokens"] as? Int, 384)
+        XCTAssertEqual(body["max_tokens"] as? Int, 160)
         XCTAssertEqual((body["response_format"] as? [String: String])?["type"], "json_object")
         XCTAssertEqual((body["chat_template_kwargs"] as? [String: Bool])?["enable_thinking"], false)
         let messages = try XCTUnwrap(body["messages"] as? [[String: String]])
         XCTAssertEqual(messages, [["role": "system", "content": "SYSTEM"], ["role": "user", "content": "USER"]])
+    }
+
+    func testGrammarRewriteRequestsPlainTextWithoutReasoning() async throws {
+        let runtime = runtime()
+        try await runtime.load(modelURL: try model("ok"))
+        let echoed = try await runtime.generate(system: SuggestionPrompt.grammarRewrite, prompt: "USER")
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(echoed.utf8)) as? [String: Any])
+        XCTAssertEqual(body["max_tokens"] as? Int, 256)
+        XCTAssertEqual((body["chat_template_kwargs"] as? [String: Bool])?["enable_thinking"], false)
+        XCTAssertNil(body["response_format"])
+    }
+
+    func testYesProbabilityAsksTheFollowUpInTheSameConversation() async throws {
+        let model = try model("ok")
+        let runtime = runtime()
+        try await runtime.load(modelURL: model)
+        let probability = try await runtime.yesProbability(
+            system: "SYSTEM", prompt: "USER", answer: "REWRITE", question: "BETTER?"
+        )
+        XCTAssertEqual(probability, 0.8, accuracy: 1e-6)
+        let body = try XCTUnwrap(lastFollowUp(model))
+        XCTAssertEqual(body["max_tokens"] as? Int, 1)
+        XCTAssertEqual(body["top_logprobs"] as? Int, 10)
+        XCTAssertEqual((body["chat_template_kwargs"] as? [String: Bool])?["enable_thinking"], false)
+        XCTAssertEqual(body["messages"] as? [[String: String]], [
+            ["role": "system", "content": "SYSTEM"],
+            ["role": "user", "content": "USER"],
+            ["role": "assistant", "content": "REWRITE"],
+            ["role": "user", "content": "BETTER?"]
+        ])
     }
 
     func testUnloadTerminatesTheServer() async throws {

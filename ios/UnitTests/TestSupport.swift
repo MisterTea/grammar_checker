@@ -64,7 +64,10 @@ final class FakeChecker: GrammarChecking {
     ) async throws -> SuggestionResult {
         checked.append(input)
         if let error { throw error }
-        var outputs: [(SuggestionPass, String)] = [(.corrections, editsJSON(corrections(input)))]
+        let correctionJSON = editsJSON(corrections(input))
+        var outputs: [(SuggestionPass, String)] = SuggestionPass.allCases
+            .filter { $0 != .style }
+            .map { ($0, correctionJSON) }
         onCorrections(SuggestionResult(text: input, outputs: outputs))
         if holdsStyle {
             await withCheckedContinuation { styleContinuation = $0 }

@@ -1,8 +1,12 @@
 """Runs the joint benchmark through one platform's production request path.
 
 - ``macos``: the macOS app's llama-server request (`LlamaServerRuntime.swift`):
-  system and user turns, greedy, 384 tokens, `response_format: json_object`.
-  Android emulator builds send this same request (`HostLlamaGrammarChecker.kt`).
+  system and user turns, greedy, `response_format: json_object`, no
+  reasoning. The grammar pass is the app's rewrite and follow-up check
+  (`grammar_rewrite.py`; run with ``uv run --with pyobjc-framework-Cocoa``
+  for the macOS spelling checker).
+  Android emulator builds send the other passes' request
+  (`HostLlamaGrammarChecker.kt`).
 
 - ``plain``: the same request without JSON mode, for runtimes that lack it
   (the Windows Phi Silica API; Phi-3.5 GGUFs, whose tokenizer breaks
@@ -34,8 +38,12 @@ from pathlib import Path
 PROMPTS = Path(__file__).parent / "prompts"
 PASSES = {
     "corrections": PROMPTS / "e2b_corrections.txt",
+    "grammar": PROMPTS / "e2b_grammar.txt",
+    "punctuation": PROMPTS / "e2b_punctuation.txt",
+    "spelling": PROMPTS / "e2b_spelling.txt",
     "style": PROMPTS / "e2b_style.txt",
 }
+DEFAULT_PASSES = ("corrections", "style")
 
 
 def post(url: str, body: dict) -> dict:
@@ -46,20 +54,34 @@ def post(url: str, body: dict) -> dict:
         return json.load(response)
 
 
+_spelling_lock = threading.Lock()
+
+
+def _misspelled(word: str) -> bool:
+    import grammar_rewrite
+
+    with _spelling_lock:
+        return grammar_rewrite.native_misspelled(word)
+
+
 def macos(host: str, system: str, user: str, json_mode: bool = True) -> str:
+    if system == PASSES["grammar"].read_text(encoding="utf-8").strip():
+        import grammar_rewrite
+
+        complete = functools.partial(post, f"{host}/v1/chat/completions")
+        return grammar_rewrite.check(user.removeprefix("Analyze this text:\n"), complete, _misspelled)
     body = {
         "messages": [
             {"role": "system", "content": system},
             {"role": "user", "content": user},
         ],
         "temperature": 0,
-        "max_tokens": 384,
+        "max_tokens": 256 if "professional copy editor" in system else 160,
         "chat_template_kwargs": {"enable_thinking": False},
     }
     if json_mode:
         body["response_format"] = {"type": "json_object"}
-    response = post(f"{host}/v1/chat/completions", body)
-    return response["choices"][0]["message"]["content"]
+    return post(f"{host}/v1/chat/completions", body)["choices"][0]["message"]["content"]
 
 
 class PermanentError(Exception):
@@ -137,7 +159,7 @@ def main() -> int:
         help="System prompt for the style pass (candidate search).",
     )
     parser.add_argument(
-        "--passes", nargs="+", choices=PASSES, default=list(PASSES),
+        "--passes", nargs="+", choices=PASSES, default=list(DEFAULT_PASSES),
         help="Run only these passes, e.g. style against saved corrections.",
     )
     args = parser.parse_args()
@@ -147,7 +169,11 @@ def main() -> int:
     examples = [json.loads(line) for line in args.examples.open(encoding="utf-8")]
     args.output_dir.mkdir(parents=True, exist_ok=True)
     started = time.time()
-    prompts = {"corrections": args.corrections_prompt, "style": args.style_prompt}
+    prompts = {
+        **PASSES,
+        "corrections": args.corrections_prompt,
+        "style": args.style_prompt,
+    }
     for name in args.passes:
         prompt_file = prompts[name]
         system = prompt_file.read_text(encoding="utf-8").strip()
@@ -158,14 +184,28 @@ def main() -> int:
         pending = [example for example in examples if example["id"] not in done]
 
         def run(example: dict) -> dict:
-            row = {"id": example["id"], "raw": "", "error": None}
+            row = {
+                "id": example["id"],
+                "raw": "",
+                "error": None,
+                "latency_ms": None,
+            }
+            request_started = time.perf_counter()
             for attempt in range(8):
                 try:
                     row["raw"] = generate(host, system, f"Analyze this text:\n{example['source']}")
                     row["error"] = None
+                    row["latency_ms"] = round(
+                        (time.perf_counter() - request_started) * 1000,
+                        3,
+                    )
                     break
                 except PermanentError as error:
                     row["error"] = f"{type(error).__name__}: {error}"
+                    row["latency_ms"] = round(
+                        (time.perf_counter() - request_started) * 1000,
+                        3,
+                    )
                     break
                 except Exception as error:  # recorded and scored as an empty result
                     row["error"] = f"{type(error).__name__}: {error}"

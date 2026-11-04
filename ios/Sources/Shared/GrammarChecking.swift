@@ -114,7 +114,7 @@ final class ScriptedGrammarChecker: GrammarChecking {
             if let error = rule?.error { throw ScriptError(message: error) }
             let data = try JSONEncoder().encode(["edits": rule?.edits ?? []])
             outputs.append((pass, String(decoding: data, as: UTF8.self)))
-            if pass == .corrections { onCorrections(SuggestionResult(text: text, outputs: outputs)) }
+            if pass == .spelling { onCorrections(SuggestionResult(text: text, outputs: outputs)) }
         }
         return SuggestionResult(text: text, outputs: outputs)
     }

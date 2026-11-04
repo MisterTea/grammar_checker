@@ -9,7 +9,10 @@ The "model" file's first line selects the behavior:
   unhealthy /health never succeeds
   stubborn  like ok, but ignores SIGTERM
 Every completion request's user message is appended to "<model>.log".
+A request for logprobs (a yes/no follow-up) answers "Yes" with probability
+0.8 against "No"; its body is saved to "<model>.followup.json".
 """
+import math
 import argparse
 import json
 import signal
@@ -58,8 +61,18 @@ class Handler(BaseHTTPRequestHandler):
         if mode == "error":
             self.reply(500, '{"error":"boom"}')
             return
-        content = "" if mode == "empty" else body
-        self.reply(200, json.dumps({"choices": [{"message": {"content": content}}]}))
+        if request.get("logprobs"):
+            with open(args.model + ".followup.json", "w") as handle:
+                handle.write(body)
+            top = [
+                {"token": "Yes", "logprob": math.log(0.6)},
+                {"token": " no", "logprob": math.log(0.15)},
+                {"token": "{", "logprob": math.log(0.2)},
+            ]
+            choice = {"message": {"content": "Yes"}, "logprobs": {"content": [{"token": "Yes", "top_logprobs": top}]}}
+        else:
+            choice = {"message": {"content": "" if mode == "empty" else body}}
+        self.reply(200, json.dumps({"choices": [choice]}))
 
 
 ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()

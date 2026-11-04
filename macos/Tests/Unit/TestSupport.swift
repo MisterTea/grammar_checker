@@ -16,7 +16,11 @@ final class ClosureRuntime: TextGenerating {
     var loadError: Error?
     var loadDelay: Duration?
     private(set) var requests: [Request] = []
+    private let requestsLock = NSLock()
+    /// Grammar replies may be an edits envelope; it is applied to the text
+    /// to make the rewrite the grammar pass expects.
     var respond: (Request) async throws -> String = { _ in #"{"edits":[]}"# }
+    var approve: (Request) async throws -> Double = { _ in 1 }
 
     func load(modelURL: URL) async throws {
         loadCount += 1
@@ -26,16 +30,34 @@ final class ClosureRuntime: TextGenerating {
     }
 
     func generate(system: String, prompt: String) async throws -> String {
-        let pass = SuggestionPass.allCases.first { $0.system == system } ?? .corrections
-        let prefix = SuggestionPrompt.user(text: "")
-        let request = Request(pass: pass, text: String(prompt.dropFirst(prefix.count)))
+        let request = request(system: system, prompt: prompt)
+        requestsLock.lock()
         requests.append(request)
-        return try await respond(request)
+        requestsLock.unlock()
+        let output = try await respond(request)
+        return request.pass == .grammar ? ScriptedRuntime.rewrite(request.text, applying: output) : output
+    }
+
+    func yesProbability(system: String, prompt: String, answer: String, question: String) async throws -> Double {
+        try await approve(request(system: system, prompt: prompt))
+    }
+
+    private func request(system: String, prompt: String) -> Request {
+        let pass = SuggestionPass.allCases.first { $0.system == system } ?? .grammar
+        return Request(pass: pass, text: String(prompt.dropFirst(pass.prompt(for: "").count)))
     }
 
     func unload() {
         isReady = false
         unloadCount += 1
+    }
+}
+
+final class ClosureSpellChecker: SpellingChecking {
+    var respond: (String, Int?) -> [WritingSuggestion] = { _, _ in [] }
+
+    func suggestions(in text: String, caret: Int?) -> [WritingSuggestion] {
+        respond(text, caret)
     }
 }
 
