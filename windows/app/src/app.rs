@@ -104,7 +104,8 @@ impl log::Log for FileLogger {
     }
 
     fn log(&self, record: &log::Record) {
-        if !self.enabled(record.metadata()) || !record.target().starts_with("grammar") {
+        let ours = record.target().starts_with("grammar_core") || record.target().starts_with("GrammarChecker");
+        if !self.enabled(record.metadata()) || !ours {
             return;
         }
         if let Some(file) = self.0.lock().unwrap().as_mut() {
