@@ -1,7 +1,7 @@
 name: Build
 
-# Builds installable artifacts on demand. There is no Windows or Linux app
-# yet; add jobs here when one exists.
+# Builds installable artifacts on demand. There is no Linux app yet; add a
+# job here when one exists.
 on:
   workflow_dispatch:
     inputs:
@@ -15,6 +15,10 @@ on:
         default: true
       macos:
         description: macOS DMG
+        type: boolean
+        default: true
+      windows:
+        description: Windows zip (x64, unsigned)
         type: boolean
         default: true
 
@@ -141,4 +145,23 @@ jobs:
         with:
           name: macos-dmg
           path: macos/build/dist/*.dmg
+          if-no-files-found: error
+
+  windows:
+    if: inputs.windows
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows
+      # Not Authenticode-signed, so SmartScreen warns on first launch.
+      - name: Package
+        run: windows/scripts/package_release.sh windows/build/dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-zip
+          path: windows/build/dist/*.zip
           if-no-files-found: error

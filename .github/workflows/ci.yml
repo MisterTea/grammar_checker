@@ -13,7 +13,7 @@ concurrency:
 # Every job uses the scripted model; the real-model tests
 # (scripts/run_all_tests.sh --live) need the Gemma download and run locally.
 # The macOS system tests need Accessibility permission, which hosted runners
-# can't grant, so they also run locally.
+# can't grant, so they also run locally. The Windows system tests run here.
 jobs:
   python:
     runs-on: ubuntu-latest
@@ -80,6 +80,37 @@ jobs:
         with:
           name: macos-results
           path: macos/build/unit-results.xcresult
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows
+      - run: cargo clippy --all-targets -- -D warnings
+      - name: Unit tests
+        run: cargo test
+      # Hosted Windows runners have an interactive desktop, so the system
+      # tests drive Notepad with real input against the scripted model.
+      - name: System tests
+        run: |
+          cargo build --release
+          target/release/grammar-checker-system-tests.exe \
+            --app target/release/GrammarChecker.exe --work "$RUNNER_TEMP/system-tests"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: windows-system-tests
+          path: ${{ runner.temp }}/system-tests
 
   ios:
     runs-on: macos-26

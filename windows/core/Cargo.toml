@@ -1,0 +1,21 @@
+[package]
+name = "grammar_core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "GrammarChecker's platform-independent checking pipeline"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+unicode-segmentation = "1"
+regex = "1"
+log = "0.4"
+
+# Windows uses its own certificate store through schannel.
+[target.'cfg(windows)'.dependencies]
+ureq = { version = "3", default-features = false, features = ["json", "gzip", "native-tls-no-default"] }
+
+[target.'cfg(not(windows))'.dependencies]
+ureq = { version = "3", features = ["json"] }

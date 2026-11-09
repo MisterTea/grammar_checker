@@ -62,10 +62,18 @@ class CrossPlatformPromptParityTests(unittest.TestCase):
             benchmarked = (ROOT / f"batch_checker/prompts/e2b_{name}.txt").read_text(encoding="utf-8").strip()
             self.assertEqual(prompt_from(macos, swift_name), benchmarked, name)
 
+    def test_windows_prompts_match_benchmark(self) -> None:
+        text = (ROOT / "windows/core/src/prompts.rs").read_text(encoding="utf-8")
+        for name in ("grammar_rewrite", "grammar_check", "punctuation", "style"):
+            match = re.search(rf'pub const {name.upper()}: &str = r#"(.*?)"#;', text, re.DOTALL)
+            self.assertIsNotNone(match, name)
+            benchmarked = (ROOT / f"batch_checker/prompts/e2b_{name}.txt").read_text(encoding="utf-8").strip()
+            self.assertEqual(match.group(1), benchmarked, name)
+
     def test_style_reasons_match_benchmark_scorer(self) -> None:
         expected = style_reasons_from(ROOT / "batch_checker/benchmark_style.py")
         self.assertIn("coher", expected)
-        for path in PLATFORM_PATHS:
+        for path in [*PLATFORM_PATHS, ROOT / "windows/core/src/policy.rs"]:
             self.assertEqual(style_reasons_from(path), expected, path)
 
 

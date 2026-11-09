@@ -19,6 +19,14 @@ inference, displays red correction and yellow style underlines, launches at
 login, and unloads the model when disabled. See [`macos/README.md`](macos/README.md)
 for permissions, build instructions, limitations, tests, and demo recording.
 
+## Windows client
+
+The Rust tray app under [`windows/`](windows/) brings the macOS client to
+Windows. It reads focused fields through UI Automation, uses the Windows spell
+checker, and runs the same model with a bundled llama.cpp server. The model
+download, prompts, grammar rewrite check, and underlines all match macOS. See
+[`windows/README.md`](windows/README.md).
+
 ## Tests
 
 ```bash
@@ -36,6 +44,8 @@ Each platform also has its own runner that prints per-file line coverage
 | `ios/scripts/run_tests.sh` | Unit tests plus UI tests of the host app and keyboard in a simulator |
 | `ios/scripts/run_e2e.sh` | Real-model UI and runtime tests |
 | `android/scripts/run_tests.sh` | JVM unit tests plus instrumented system tests; boots an emulator if needed |
+| `cd windows && cargo test` | Windows checking pipeline, coordinator, and model manager (also runs on macOS) |
+| `windows` job in `.github/workflows/ci.yml` | The Windows app driven through Notepad with real input |
 
 Unit tests run each client's checking logic against a fake model and fake OS
 services. System tests run the real app with a scripted model, which answers
