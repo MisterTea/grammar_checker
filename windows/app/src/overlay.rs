@@ -194,9 +194,16 @@ impl Overlay {
             })
             .collect();
         self.draw_underlines();
-        if let Some(card) = &self.card {
-            if !self.hotspots.iter().any(|h| h.suggestion.id() == card.suggestion.id()) {
-                self.close_card();
+        if let Some(card) = &mut self.card {
+            // Edits earlier in the text move the suggestion without changing it.
+            let same = |s: &Suggestion| {
+                s.source == card.suggestion.source
+                    && s.replacement == card.suggestion.replacement
+                    && s.category == card.suggestion.category
+            };
+            match self.hotspots.iter().find(|h| same(&h.suggestion)) {
+                Some(hotspot) => card.suggestion = hotspot.suggestion.clone(),
+                None => self.close_card(),
             }
         }
         if self.hotspots.is_empty() {
