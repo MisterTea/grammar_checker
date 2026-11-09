@@ -3,6 +3,8 @@
 #[cfg(windows)]
 mod app;
 #[cfg(windows)]
+mod edit;
+#[cfg(windows)]
 mod overlay;
 #[cfg(windows)]
 mod spell;

@@ -12,7 +12,7 @@ use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER, SAFEAR
 use windows::Win32::System::Ole::{SafeArrayAccessData, SafeArrayDestroy, SafeArrayGetUBound, SafeArrayUnaccessData};
 use windows::Win32::System::Variant::{VARIANT, VT_BOOL};
 use windows::Win32::UI::Accessibility::{
-    CUIAutomation, IUIAutomation, IUIAutomation2, IUIAutomationElement, IUIAutomationTextPattern,
+    CUIAutomation, CUIAutomation8, IUIAutomation, IUIAutomation2, IUIAutomationElement, IUIAutomationTextPattern,
     IUIAutomationTextPattern2, IUIAutomationTextRange, IUIAutomationValuePattern, TextPatternRangeEndpoint_End,
     TextPatternRangeEndpoint_Start, TextUnit_Character, UIA_DocumentControlTypeId, UIA_EditControlTypeId,
     UIA_IsReadOnlyAttributeId, UIA_TextPattern2Id, UIA_TextPatternId, UIA_ValuePatternId,
@@ -22,6 +22,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VIRTUAL_KEY, VK_BACK,
 };
 
+use crate::edit::EditControl;
 use crate::system::{self, ensure_com};
 
 pub struct UiaDesktop {
@@ -33,7 +34,10 @@ pub struct UiaDesktop {
 impl UiaDesktop {
     pub fn new() -> Result<Self> {
         ensure_com();
-        let automation: IUIAutomation = unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)? };
+        let automation: IUIAutomation = unsafe {
+            CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER)
+                .or_else(|_| CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER))?
+        };
         // An unresponsive application must not stall checking.
         if let Ok(automation2) = automation.cast::<IUIAutomation2>() {
             unsafe {
@@ -97,7 +101,9 @@ fn describe(element: &IUIAutomationElement) -> String {
 
 pub struct UiaField {
     element: IUIAutomationElement,
-    text: IUIAutomationTextPattern,
+    text: Option<IUIAutomationTextPattern>,
+    /// Classic edit controls without a text pattern.
+    edit: Option<EditControl>,
     value: Option<IUIAutomationValuePattern>,
     key: String,
     /// The text most recently read, which positions ranges without another
@@ -122,30 +128,41 @@ impl UiaField {
             if !element.CurrentIsEnabled().map(|b| b.as_bool()).unwrap_or(true) {
                 return Err("disabled");
             }
-            let text: IUIAutomationTextPattern =
-                element.GetCurrentPatternAs(UIA_TextPatternId).map_err(|_| "no text pattern")?;
+            let text: Option<IUIAutomationTextPattern> = element.GetCurrentPatternAs(UIA_TextPatternId).ok();
+            let edit = match &text {
+                Some(_) => None,
+                None => {
+                    let window = element.CurrentNativeWindowHandle().unwrap_or_default();
+                    let class = element.CurrentClassName().map(|s| s.to_string()).unwrap_or_default();
+                    if window.is_invalid() || !class.eq_ignore_ascii_case("Edit") {
+                        return Err("no text pattern");
+                    }
+                    Some(EditControl::new(window))
+                }
+            };
             let value: Option<IUIAutomationValuePattern> = element.GetCurrentPatternAs(UIA_ValuePatternId).ok();
             // Controls that don't report the attribute are treated as editable.
-            let read_only = match &value {
-                Some(value) => value.CurrentIsReadOnly().map(|b| b.as_bool()).unwrap_or(false),
-                None => text
+            let read_only = match (&value, &text) {
+                (Some(value), _) => value.CurrentIsReadOnly().map(|b| b.as_bool()).unwrap_or(false),
+                (None, Some(text)) => text
                     .DocumentRange()
                     .and_then(|range| range.GetAttributeValue(UIA_IsReadOnlyAttributeId))
                     .ok()
                     .and_then(|value| is_true(&value))
                     .unwrap_or(false),
+                (None, None) => false,
             };
             if read_only {
                 return Err("read-only");
             }
             let runtime = element.GetRuntimeId().map_err(|_| "no runtime id")?;
             let key = format!("{process}:{:?}", take_array::<i32>(runtime));
-            Ok(UiaField { element: element.clone(), text, value, key, last_text: RefCell::new(None) })
+            Ok(UiaField { element: element.clone(), text, edit, value, key, last_text: RefCell::new(None) })
         }
     }
 
     fn document(&self) -> Option<IUIAutomationTextRange> {
-        unsafe { self.text.DocumentRange() }.ok()
+        unsafe { self.text.as_ref()?.DocumentRange() }.ok()
     }
 
     /// The range of a UTF-16 span of the last text read. Character counts in
@@ -202,7 +219,7 @@ impl UiaField {
 
     fn selection_text(&self) -> Option<String> {
         unsafe {
-            let selection = self.text.GetSelection().ok()?;
+            let selection = self.text.as_ref()?.GetSelection().ok()?;
             if selection.Length().ok()? < 1 {
                 return None;
             }
@@ -225,18 +242,25 @@ impl Field for UiaField {
     }
 
     fn text(&self) -> Option<String> {
-        let from_range = self
-            .document()
-            .and_then(|document| unsafe { document.GetText(MAX_TEXT_LENGTH as i32 + 1) }.ok())
-            .map(|text| text.to_string())
-            .filter(|text| !text.is_empty());
-        let text = from_range
-            .or_else(|| self.value.as_ref().and_then(|value| unsafe { value.CurrentValue() }.ok()).map(|v| v.to_string()))?;
+        let text = match &self.edit {
+            Some(edit) => edit.text(MAX_TEXT_LENGTH)?,
+            None => self
+                .document()
+                .and_then(|document| unsafe { document.GetText(MAX_TEXT_LENGTH as i32 + 1) }.ok())
+                .map(|text| text.to_string())
+                .filter(|text| !text.is_empty())
+                .or_else(|| {
+                    self.value.as_ref().and_then(|value| unsafe { value.CurrentValue() }.ok()).map(|v| v.to_string())
+                })?,
+        };
         *self.last_text.borrow_mut() = Some(text.clone());
         Some(text)
     }
 
     fn caret(&self) -> Option<i64> {
+        if let Some(edit) = &self.edit {
+            return edit.selection().map(|(_, end)| end);
+        }
         unsafe {
             if let Ok(pattern) = self.element.GetCurrentPatternAs::<IUIAutomationTextPattern2>(UIA_TextPattern2Id) {
                 let mut active = Default::default();
@@ -244,7 +268,7 @@ impl Field for UiaField {
                     return self.offset_of(&caret);
                 }
             }
-            let selection = self.text.GetSelection().ok()?;
+            let selection = self.text.as_ref()?.GetSelection().ok()?;
             if selection.Length().ok()? < 1 {
                 return None;
             }
@@ -253,6 +277,10 @@ impl Field for UiaField {
     }
 
     fn bounds(&self, start: i64, length: i64) -> Option<Rect> {
+        if let Some(edit) = &self.edit {
+            let text = self.last_text.borrow().clone().or_else(|| self.text())?;
+            return edit.bounds(&text, start, length);
+        }
         let range = self.range(start, length)?;
         let values = take_array::<f64>(unsafe { range.GetBoundingRectangles() }.ok()?);
         let mut rects = values
@@ -275,6 +303,9 @@ impl Field for UiaField {
     }
 
     fn select_and_type(&self, start: i64, length: i64, replacement: &str) -> bool {
+        if let Some(edit) = &self.edit {
+            return edit.select(start, start + length) && type_text(replacement);
+        }
         let Some(range) = self.range(start, length) else { return false };
         let expected = range_text(&range);
         if unsafe { range.Select() }.is_err() || self.selection_text().as_deref() != Some(expected.as_str()) {
@@ -284,12 +315,16 @@ impl Field for UiaField {
     }
 
     fn set_text(&self, text: &str) -> bool {
-        let Some(value) = &self.value else { return false };
-        unsafe { value.SetValue(&BSTR::from(text)) }.is_ok()
+        if let Some(value) = &self.value {
+            return unsafe { value.SetValue(&BSTR::from(text)) }.is_ok();
+        }
+        self.edit.as_ref().is_some_and(|edit| edit.set_text(text))
     }
 
     fn set_caret(&self, offset: i64) {
-        if let Some(range) = self.range(offset, 0) {
+        if let Some(edit) = &self.edit {
+            edit.select(offset, offset);
+        } else if let Some(range) = self.range(offset, 0) {
             let _ = unsafe { range.Select() };
         }
     }
