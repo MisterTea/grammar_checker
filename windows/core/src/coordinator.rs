@@ -273,15 +273,26 @@ impl<D: Desktop, O: Overlay> Coordinator<D, O> {
             self.reset();
             return;
         }
-        let field = self.desktop.focused_field();
-        let text = field.as_ref().and_then(Field::text).filter(|text| {
-            utf16_len(text) <= engine::MAX_TEXT_LENGTH
-                && text.chars().any(|c| !c.is_whitespace() && !is_format(c))
-        });
-        let (Some(field), Some(text)) = (field, text) else {
+        let Some(field) = self.desktop.focused_field() else {
             self.diagnose("no supported focused editable field");
             self.reset();
             return;
+        };
+        let text = match field.text() {
+            None => Err("the focused field's text can't be read"),
+            Some(text) if utf16_len(&text) > engine::MAX_TEXT_LENGTH => Err("the focused field's text is too long"),
+            Some(text) if !text.chars().any(|c| !c.is_whitespace() && !is_format(c)) => {
+                Err("the focused field is empty")
+            }
+            Some(text) => Ok(text),
+        };
+        let text = match text {
+            Ok(text) => text,
+            Err(reason) => {
+                self.diagnose(reason);
+                self.reset();
+                return;
+            }
         };
         if self.focused.as_ref().map(Field::key) != Some(field.key()) {
             self.reset();

@@ -56,14 +56,17 @@ impl Desktop for UiaDesktop {
         let element = match unsafe { self.automation.GetFocusedElement() } {
             Ok(element) => element,
             Err(error) => {
-                self.explain(format!("no focused element: {error}"));
+                self.explain(format!("focused element skipped: none ({error})"));
                 return None;
             }
         };
         match UiaField::new(&element, self.own_process) {
-            Ok(field) => Some(field),
+            Ok(field) => {
+                self.explain(format!("focused field: {}", describe(&element)));
+                Some(field)
+            }
             Err(reason) => {
-                self.explain(format!("{reason} ({})", describe(&element)));
+                self.explain(format!("focused element skipped: {reason} ({})", describe(&element)));
                 None
             }
         }
@@ -71,12 +74,12 @@ impl Desktop for UiaDesktop {
 }
 
 impl UiaDesktop {
-    /// Logs why the focused element isn't checked, once per change.
-    fn explain(&self, reason: String) {
+    /// Logs what the focused element is, once per change.
+    fn explain(&self, message: String) {
         let mut last = self.last_reason.borrow_mut();
-        if *last != reason {
-            log::info!("focused element skipped: {reason}");
-            *last = reason;
+        if *last != message {
+            log::info!("{message}");
+            *last = message;
         }
     }
 }
@@ -222,8 +225,13 @@ impl Field for UiaField {
     }
 
     fn text(&self) -> Option<String> {
-        let document = self.document()?;
-        let text = unsafe { document.GetText(MAX_TEXT_LENGTH as i32 + 1) }.ok()?.to_string();
+        let from_range = self
+            .document()
+            .and_then(|document| unsafe { document.GetText(MAX_TEXT_LENGTH as i32 + 1) }.ok())
+            .map(|text| text.to_string())
+            .filter(|text| !text.is_empty());
+        let text = from_range
+            .or_else(|| self.value.as_ref().and_then(|value| unsafe { value.CurrentValue() }.ok()).map(|v| v.to_string()))?;
         *self.last_text.borrow_mut() = Some(text.clone());
         Some(text)
     }
