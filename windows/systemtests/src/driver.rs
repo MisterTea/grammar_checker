@@ -209,6 +209,10 @@ impl Session {
 fn shows_corrections_and_style(session: &Session) -> Result {
     session.focus_notepad();
     type_text(TEXT);
+    wait_for("Notepad to receive the typed text", Duration::from_secs(5), || {
+        (notepad_text(session.window) == TEXT).then_some(())
+    })
+    .map_err(|e| format!("{e}; Notepad has {:?}", notepad_text(session.window)))?;
     let grammar = session.underline("go")?;
     session.underline("due to the fact that")?;
     let all = underlines(&state(&session.state));

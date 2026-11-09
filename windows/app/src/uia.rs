@@ -27,6 +27,7 @@ use crate::system::{self, ensure_com};
 pub struct UiaDesktop {
     automation: IUIAutomation,
     own_process: u32,
+    last_reason: RefCell<String>,
 }
 
 impl UiaDesktop {
@@ -40,7 +41,7 @@ impl UiaDesktop {
                 let _ = automation2.SetTransactionTimeout(2_000);
             }
         }
-        Ok(UiaDesktop { automation, own_process: std::process::id() })
+        Ok(UiaDesktop { automation, own_process: std::process::id(), last_reason: RefCell::new(String::new()) })
     }
 }
 
@@ -52,8 +53,42 @@ impl Desktop for UiaDesktop {
     }
 
     fn focused_field(&self) -> Option<UiaField> {
-        let element = unsafe { self.automation.GetFocusedElement() }.ok()?;
-        UiaField::new(element, self.own_process)
+        let element = match unsafe { self.automation.GetFocusedElement() } {
+            Ok(element) => element,
+            Err(error) => {
+                self.explain(format!("no focused element: {error}"));
+                return None;
+            }
+        };
+        match UiaField::new(&element, self.own_process) {
+            Ok(field) => Some(field),
+            Err(reason) => {
+                self.explain(format!("{reason} ({})", describe(&element)));
+                None
+            }
+        }
+    }
+}
+
+impl UiaDesktop {
+    /// Logs why the focused element isn't checked, once per change.
+    fn explain(&self, reason: String) {
+        let mut last = self.last_reason.borrow_mut();
+        if *last != reason {
+            log::info!("focused element skipped: {reason}");
+            *last = reason;
+        }
+    }
+}
+
+fn describe(element: &IUIAutomationElement) -> String {
+    unsafe {
+        format!(
+            "control {}, class {:?}, framework {:?}",
+            element.CurrentControlType().map(|c| c.0).unwrap_or(0),
+            element.CurrentClassName().map(|s| s.to_string()).unwrap_or_default(),
+            element.CurrentFrameworkId().map(|s| s.to_string()).unwrap_or_default(),
+        )
     }
 }
 
@@ -68,30 +103,41 @@ pub struct UiaField {
 }
 
 impl UiaField {
-    fn new(element: IUIAutomationElement, own_process: u32) -> Option<Self> {
+    fn new(element: &IUIAutomationElement, own_process: u32) -> std::result::Result<Self, &'static str> {
         unsafe {
-            let process = element.CurrentProcessId().ok()? as u32;
-            let control = element.CurrentControlType().ok()?;
-            if process == own_process
-                || (control != UIA_EditControlTypeId && control != UIA_DocumentControlTypeId)
-                || element.CurrentIsPassword().ok()?.as_bool()
-                || !element.CurrentIsEnabled().ok()?.as_bool()
-            {
-                return None;
+            let process = element.CurrentProcessId().map_err(|_| "no process")? as u32;
+            let control = element.CurrentControlType().map_err(|_| "no control type")?;
+            if process == own_process {
+                return Err("GrammarChecker's own window");
             }
-            let text: IUIAutomationTextPattern = element.GetCurrentPatternAs(UIA_TextPatternId).ok()?;
+            if control != UIA_EditControlTypeId && control != UIA_DocumentControlTypeId {
+                return Err("not an edit or document control");
+            }
+            if element.CurrentIsPassword().map(|b| b.as_bool()).unwrap_or(false) {
+                return Err("password field");
+            }
+            if !element.CurrentIsEnabled().map(|b| b.as_bool()).unwrap_or(true) {
+                return Err("disabled");
+            }
+            let text: IUIAutomationTextPattern =
+                element.GetCurrentPatternAs(UIA_TextPatternId).map_err(|_| "no text pattern")?;
             let value: Option<IUIAutomationValuePattern> = element.GetCurrentPatternAs(UIA_ValuePatternId).ok();
+            // Controls that don't report the attribute are treated as editable.
             let read_only = match &value {
-                Some(value) => value.CurrentIsReadOnly().ok()?.as_bool(),
-                None => is_true(&text.DocumentRange().ok()?.GetAttributeValue(UIA_IsReadOnlyAttributeId).ok()?)
-                    .unwrap_or(true),
+                Some(value) => value.CurrentIsReadOnly().map(|b| b.as_bool()).unwrap_or(false),
+                None => text
+                    .DocumentRange()
+                    .and_then(|range| range.GetAttributeValue(UIA_IsReadOnlyAttributeId))
+                    .ok()
+                    .and_then(|value| is_true(&value))
+                    .unwrap_or(false),
             };
             if read_only {
-                return None;
+                return Err("read-only");
             }
-            let runtime = element.GetRuntimeId().ok()?;
+            let runtime = element.GetRuntimeId().map_err(|_| "no runtime id")?;
             let key = format!("{process}:{:?}", take_array::<i32>(runtime));
-            Some(UiaField { element, text, value, key, last_text: RefCell::new(None) })
+            Ok(UiaField { element: element.clone(), text, value, key, last_text: RefCell::new(None) })
         }
     }
 
